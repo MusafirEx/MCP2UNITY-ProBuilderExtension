@@ -14,7 +14,7 @@ Optional **UPM package** that adds ProBuilder mesh tools to [MCP2UNITY](https://
    https://github.com/MusafirEx/MCP2UNITY-ProBuilderExtension.git
    ```
 4. Let Unity finish importing, start/reconnect the MCP2UNITY PowerShell companion and enable **reviewed change sets** in the core bridge window.
-5. Confirm 30 `unity_ext_prob_*` tools appear in MCP `tools/list`. Normal MCP2UNITY tools remain available.
+5. Confirm 31 `unity_ext_prob_*` tools appear in MCP `tools/list`. Normal MCP2UNITY tools remain available.
 
 **Why install MCP2UNITY first?** The core is distributed by Git URL. UPM's `package.json` dependencies cannot express that Git URL, so the extension explicitly references the installed core's Editor assembly (`WasimUnityMcpBridge.Editor`) instead. If the core isn't installed, this extension will not compile. The core does **not** add a ProBuilder dependency for projects that do not use it.
 
@@ -26,6 +26,7 @@ Optional **UPM package** that adds ProBuilder mesh tools to [MCP2UNITY](https://
 | `unity_ext_prob_create_shape` | Propose creation of all 13 native ShapeType primitives in the active saved scene |
 | `unity_ext_prob_extrude_face` | Propose extrusion of a specified zero-based face index on an existing ProBuilder mesh |
 | `unity_ext_prob_get_proposals` | Read pending proposals, optionally including completed proposals |
+| `unity_ext_prob_batch_geometry` | Queue 2–3 existing geometry actions on one ProBuilder object under one Unity approval / Undo transaction |
 
 **All write tools are proposal-only.** Approve/Reject buttons are available solely in Unity Editor at **Window > MCP2UNITY > ProBuilder Reviews**. The extension never exposes remote approval. A locally approved operation registers Unity Undo and marks the scene dirty for manual saving. On reload during a write, the proposal is marked `RecoveryRequired` rather than replayed.
 
@@ -69,6 +70,27 @@ First use `unity_ext_prob_inspect_mesh` to obtain the real `globalObjectId`, fac
 ```
 
 `scale` sets **Transform.localScale**; it does not guarantee exact final dimensions for every ProBuilder primitive type. Dedicated UV editing, multi-object combine, parametric shape customization and prefab editing are not implemented. Public mesh APIs are used; internal classes are not invoked.
+
+### Batch geometry: 2–3 tests in one approval
+
+`unity_ext_prob_batch_geometry` accepts `targetId`, `summary`, and 2–3 ordered `steps`. Each step specifies an existing geometry action and its action-specific arguments. The extension validates step parameters when proposed, then revalidates each step against the live mesh during local approval. If any step fails, the entire Unity Undo group is reverted and the proposal is marked `RecoveryRequired`. Save the scene once after all steps are approved.
+
+```json
+{
+  "name": "unity_ext_prob_batch_geometry",
+  "arguments": {
+    "targetId": "<GlobalObjectId from inspect_mesh>",
+    "summary": "Sandbox three-step appearance and mesh-maintenance test",
+    "steps": [
+      {"action": "set_smoothing", "arguments": {"faceIndices": [5], "group": 1}},
+      {"action": "set_face_color", "arguments": {"faceIndices": [5], "color": {"r": 0.2, "g": 0.7, "b": 0.3, "a": 1}}},
+      {"action": "refresh_mesh", "arguments": {}}
+    ]
+  }
+}
+```
+
+Do not rely on stale face/vertex indices after a topology-changing step; inspect again and create a new batch if uncertain. This new tool is additive: the original 30 ProBuilder tools remain supported, and regular MCP2UNITY remains independent.
 
 ## Package design
 
