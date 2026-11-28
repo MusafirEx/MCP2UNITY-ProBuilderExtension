@@ -1,6 +1,6 @@
 {
   "name": "com.musafirex.mcp2unity.probuilder",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "displayName": "MCP2UNITY - ProBuilder Extension",
   "description": "Optional ProBuilder MCP extension: local reviewed geometry tools and hand-authored 3D curved helmet scratch reconstruction without source mesh copying; requires MCP2UNITY core.",
   "unity": "2022.3",
