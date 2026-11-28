@@ -99,6 +99,10 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 ["name"]=go.name, ["globalObjectId"]=GlobalObjectId.GetGlobalObjectIdSlow(go).ToString(),
                 ["scenePath"]=go.scene.path, ["isProBuilder"]=go.GetComponent<ProBuilderMesh>()!=null,
                 ["readable"]=mesh.isReadable, ["vertexCount"]=mesh.vertexCount,
+                ["localBoundsCenter"]=ProBuilderMcpTools.Vec(mesh.bounds.center),
+                ["localBoundsSize"]=ProBuilderMcpTools.Vec(mesh.bounds.size),
+                ["worldPosition"]=ProBuilderMcpTools.Vec(go.transform.position),
+                ["worldScale"]=ProBuilderMcpTools.Vec(go.transform.lossyScale),
                 ["submeshCount"]=mesh.subMeshCount, ["topologies"]=new JArray(Enumerable.Range(0,mesh.subMeshCount).Take(64).Select(i=>mesh.GetTopology(i).ToString()))
             };
         }
