@@ -106,6 +106,23 @@ Do not rely on stale face/vertex indices after a topology-changing step; inspect
 
 **Verification status:** fixes are committed to the main repository but require fresh live EditMode testing after Unity installs the updated package. A successful Git commit alone does not prove successful Unity compilation or operation.
 
+## v0.5.1 — Unity 2022.3 / ProBuilder 5.2 compilation fix and mandatory UPM metadata check
+
+- Corrected missing `UnityEngine.ProBuilder.MeshOperations` using for the `ContainsDegenerateTriangles` extension.
+- Replaced the non-public/inaccessible `ProBuilderMesh.mesh` reference with the public `MeshFilter.sharedMesh`.
+- Qualified `System.Math.Min` and `System.Math.Max` to resolve the ambiguity with `UnityEngine.ProBuilder.Math`.
+- Added `.github/scripts/validate_upm_meta.py` and `.github/workflows/unity-upm-meta.yml`. GitHub Actions now runs the metadata validator on each push to `main` and on PRs.
+
+**Permanent release checklist for new repository items:** Every Unity-imported file and directory must be committed together with its matching `.meta` file. File metadata should include `fileFormatVersion: 2`, a unique 32-hex `guid`, and the proper importer; directory metadata additionally requires `folderAsset: yes`. Dot-prefixed paths such as `.github/` and `.gitignore` are excluded from Unity importing. A `.meta` file for an asset must never reuse another asset's GUID.
+
+Run locally **before any commit** and confirm `PASSED`:
+
+```bash
+python3 .github/scripts/validate_upm_meta.py
+```
+
+The CI job is a safety net after pushing, not a substitute for running the preflight before pushing. If this check fails, repair missing/invalid metadata before releasing or asking Unity users to update the Git UPM package.
+
 ## v0.5.0 — new curved 3D helmet replica from scratch (ProBuilder Reviews)
 
 The first `head_00_0` experiment only extruded a 2D silhouette into a thin 0.0277 m slab. The original model has **520 vertices**, **464 rendered triangles** and **0 native Unity quads** (it uses `MeshTopology.Triangles`), and its depth is approximately **0.3412 m**.
