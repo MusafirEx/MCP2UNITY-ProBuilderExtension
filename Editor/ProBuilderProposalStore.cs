@@ -176,6 +176,18 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
         internal static JToken ProposeContour(JObject args)
         {
             McpExtensionRegistry.RequireReviewedEditPermission();
+            return QueueContour(args);
+        }
+
+        // This entry point is callable ONLY from our local Unity Editor review
+        // window. It queues a proposal, never creates or changes scene geometry.
+        internal static JToken ProposeContourLocally(JObject args)
+        {
+            return QueueContour(args);
+        }
+
+        private static JToken QueueContour(JObject args)
+        {
             ProBuilderContourTools.Validate(args);
             var reference = ProBuilderContourTools.GetReference(new JObject {
                 ["sourceId"] = (string)args["sourceId"]
