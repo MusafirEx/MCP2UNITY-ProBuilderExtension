@@ -83,6 +83,20 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             ProBuilderMesh mesh = ProBuilderProposalStore.ResolveMesh(targetId, false);
             GameObject go = mesh.gameObject;
 
+            // Count all faces, not just the bounded preview below.
+            // ProBuilder faces are editable polygons, including quads and N-gons;
+            // Unity renders them as triangles.
+            long triangleCount = 0;
+            int triangularFaces = 0, quadFaces = 0, ngonFaces = 0;
+            foreach (Face face in mesh.faces)
+            {
+                int indexCount = face.indexes.Count;
+                triangleCount += indexCount / 3;
+                if (indexCount == 3) triangularFaces++;
+                else if (indexCount == 6 && face.distinctIndexes.Count == 4) quadFaces++;
+                else if (indexCount > 6) ngonFaces++;
+            }
+
             JArray faces = new JArray();
             for (int i = 0; i < System.Math.Min(mesh.faceCount, maximumFaces); i++)
             {
@@ -115,6 +129,11 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 ["isSceneDirty"] = go.scene.isDirty,
                 ["vertexCount"] = mesh.vertexCount,
                 ["faceCount"] = mesh.faceCount,
+                ["triangleCount"] = triangleCount,
+                ["triangleFaceCount"] = triangularFaces,
+                ["quadFaceCount"] = quadFaces,
+                ["ngonFaceCount"] = ngonFaces,
+                ["polygonNote"] = "ProBuilder quadFaceCount means editable four-vertex faces, while triangleCount is the rendered triangle total. N-gons may contain many rendered triangles.",
                 ["position"] = Vec(go.transform.position),
                 ["localScale"] = Vec(go.transform.localScale),
                 ["localMeshBoundsCenter"] = Vec(bounds.center),
