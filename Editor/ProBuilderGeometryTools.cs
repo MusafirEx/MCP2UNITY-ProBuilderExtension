@@ -174,8 +174,33 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             return material;
         }
 
+        private static void ValidateFields(string action,JObject a)
+        {
+            string[] fields;
+            switch(action){
+                case "probuilderize": case "center_pivot": case "freeze_scale": case "refresh_mesh": case "repair_mesh": fields=Array.Empty<string>(); break;
+                case "move_vertices": fields=new[]{"vertexIndices","delta"}; break;
+                case "delete_faces": case "connect_faces": case "triangulate_faces": case "merge_faces": case "conform_normals": case "flip_normals": fields=new[]{"faceIndices"}; break;
+                case "delete_vertices": case "merge_vertices": case "split_vertices": fields=new[]{"vertexIndices"}; break;
+                case "extrude_faces": fields=new[]{"faceIndices","distance"}; break;
+                case "extrude_edges": fields=new[]{"edges","distance"}; break;
+                case "bevel_edges": fields=new[]{"edges","amount"}; break;
+                case "connect_edges": fields=new[]{"edges"}; break;
+                case "weld_vertices": fields=new[]{"vertexIndices","radius"}; break;
+                case "set_material": fields=new[]{"faceIndices","materialPath"}; break;
+                case "set_face_color": fields=new[]{"faceIndices","color"}; break;
+                case "set_smoothing": fields=new[]{"faceIndices","group"}; break;
+                case "set_pivot": fields=new[]{"position"}; break;
+                default: throw new ArgumentException("Unknown geometry operation.");
+            }
+            if(fields.Any(key=>a[key]==null || a[key].Type==JTokenType.Null)) throw new ArgumentException("Missing operation input.");
+            var allowed=fields.Concat(new[]{"targetId","summary"});
+            if(a.Properties().Any(p=>!allowed.Contains(p.Name))) throw new ArgumentException("Unexpected operation input.");
+        }
+
         internal static void Validate(string action,GameObject go,JObject a)
         {
+            ValidateFields(action,a);
             if(action=="probuilderize"){
                 var src=SourceMesh(go);
                 if(go.GetComponent<ProBuilderMesh>()!=null || !src.isReadable || src.vertexCount<3) throw new ArgumentException("Requires an ordinary readable mesh.");
@@ -185,7 +210,8 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                     if(topology!=MeshTopology.Triangles && topology!=MeshTopology.Quads) throw new ArgumentException("Only triangles/quads supported.");
                     indexCount+=src.GetIndexCount(i);
                 }
-                if(indexCount>60000) throw new ArgumentException("Source mesh exceeds import geometry budget.");
+                if(indexCount>60000 || indexCount<3) throw new ArgumentException("Source mesh exceeds import geometry budget or is empty.");
+                if(go.GetComponent<MeshRenderer>().sharedMaterials.Length==0) throw new ArgumentException("Source requires at least one material slot.");
                 return;
             }
             var mesh=go.GetComponent<ProBuilderMesh>();
@@ -196,7 +222,10 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 var ids=ReadIndices(a,"faceIndices",mesh.faceCount,action=="merge_faces"?2:1);
                 if(action=="delete_faces" && ids.Length==mesh.faceCount) throw new ArgumentException("Cannot delete all faces.");
             }
-            if(a["vertexIndices"]!=null) ReadIndices(a,"vertexIndices",mesh.vertexCount,action=="merge_vertices"||action=="weld_vertices"?2:1);
+            if(a["vertexIndices"]!=null){
+                var ids=ReadIndices(a,"vertexIndices",mesh.vertexCount,action=="merge_vertices"||action=="weld_vertices"?2:1);
+                if(action=="delete_vertices" && ids.Length>=mesh.vertexCount-2) throw new ArgumentException("Cannot remove all usable vertices.");
+            }
             if(a["edges"]!=null) ReadEdges(a,mesh);
             if(action=="move_vertices") Vector(a["delta"]);
             if(action=="set_pivot") Vector(a["position"]);
@@ -230,6 +259,8 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 Undo.RegisterCompleteObjectUndo(mesh,"ProBuilder geometry");
                 if(filter!=null && filter.sharedMesh!=null && !EditorUtility.IsPersistent(filter.sharedMesh))
                     Undo.RegisterCompleteObjectUndo(filter.sharedMesh,"ProBuilder geometry");
+                else if(filter!=null && filter.sharedMesh!=null && EditorUtility.IsPersistent(filter.sharedMesh))
+                    throw new InvalidOperationException("Persistent mesh assets are protected. Make a scene-owned editable mesh first.");
                 Face[] faces=a["faceIndices"]==null?null:ReadIndices(a,"faceIndices",mesh.faceCount).Select(i=>mesh.faces[i]).ToArray();
                 int[] vertices=a["vertexIndices"]==null?null:ReadIndices(a,"vertexIndices",mesh.vertexCount);
                 Edge[] edges=a["edges"]==null?null:ReadEdges(a,mesh);
