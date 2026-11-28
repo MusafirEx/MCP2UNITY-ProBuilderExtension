@@ -37,7 +37,7 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             Write("probuilderize", "Convert an ordinary readable triangle/quad MeshFilter object to ProBuilder in place, keeping its GameObject and transform.", new JObject());
             Write("move_vertices", "Translate selected vertices in mesh local coordinates; all coincident vertices move together.", new JObject { ["vertexIndices"]=Indices(), ["delta"]=VectorField("x","y","z") }, "vertexIndices","delta");
             Write("delete_faces", "Delete selected faces. Cannot delete all faces.", new JObject { ["faceIndices"]=Indices() }, "faceIndices");
-            Write("delete_vertices", "Delete selected vertices and affected geometry. Cannot leave an empty mesh.", new JObject { ["vertexIndices"]=Indices() }, "vertexIndices");
+            Write("delete_vertices", "Delete faces referencing selected vertices, then remove unused vertices safely. Cannot leave an empty mesh.", new JObject { ["vertexIndices"]=Indices() }, "vertexIndices");
             Write("extrude_faces", "Extrude multiple faces along face normals by a signed local-space distance.", new JObject { ["faceIndices"]=Indices(), ["distance"]=NumberField() }, "faceIndices","distance");
             Write("extrude_edges", "Extrude selected boundary edges together, without allowing manifold extrusion.", new JObject { ["edges"]=EdgesField(), ["distance"]=NumberField() }, "edges","distance");
             Write("bevel_edges", "Bevel specified mesh face edges by a positive local-space amount.", new JObject { ["edges"]=EdgesField(), ["amount"]=NumberField() }, "edges","amount");
@@ -46,7 +46,7 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             Write("triangulate_faces", "Split selected polygon faces into triangles.", new JObject { ["faceIndices"]=Indices() }, "faceIndices");
             Write("merge_faces", "Merge adjacent selected faces into a polygon.", new JObject { ["faceIndices"]=Indices() }, "faceIndices");
             Write("weld_vertices", "Weld selected nearby vertices using a positive local-space radius.", new JObject { ["vertexIndices"]=Indices(), ["radius"]=NumberField() }, "vertexIndices","radius");
-            Write("merge_vertices", "Merge selected vertices at their average position.", new JObject { ["vertexIndices"]=Indices() }, "vertexIndices");
+            Write("merge_vertices", "Merge selected vertices as a coincident ProBuilder shared-vertex group at their average position without leaving invalid face indices.", new JObject { ["vertexIndices"]=Indices() }, "vertexIndices");
             Write("split_vertices", "Split selected vertices from coincident groups.", new JObject { ["vertexIndices"]=Indices() }, "vertexIndices");
             Write("set_material", "Assign an existing project .mat asset to selected faces.", new JObject { ["faceIndices"]=Indices(), ["materialPath"]=StringField() }, "faceIndices","materialPath");
             Write("set_face_color", "Set selected face vertex colors (RGBA in 0-1).", new JObject { ["faceIndices"]=Indices(), ["color"]=VectorField("r","g","b","a") }, "faceIndices","color");
@@ -224,7 +224,13 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             }
             if(a["vertexIndices"]!=null){
                 var ids=ReadIndices(a,"vertexIndices",mesh.vertexCount,action=="merge_vertices"||action=="weld_vertices"?2:1);
-                if(action=="delete_vertices" && ids.Length>=mesh.vertexCount-2) throw new ArgumentException("Cannot remove all usable vertices.");
+                if(action=="delete_vertices")
+                {
+                    var selected = new HashSet<int>(ids);
+                    int affectedFaceCount = mesh.faces.Count(f => f.indexes.Any(selected.Contains));
+                    if(affectedFaceCount >= mesh.faceCount)
+                        throw new ArgumentException("Deleting the selected vertices would remove all faces.");
+                }
             }
             if(a["edges"]!=null) ReadEdges(a,mesh);
             if(action=="move_vertices") Vector(a["delta"]);
@@ -237,6 +243,24 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             if(action=="set_material") MaterialValue(a);
             if(action=="set_face_color") ColorValue(a["color"]);
             if(action=="set_smoothing" && (a["group"]?.Type!=JTokenType.Integer || (int)a["group"]<0 || (int)a["group"]>255)) throw new ArgumentException("Group must be 0-255.");
+        }
+
+        // Unity ProBuilder's DeleteVertices does not retriangulate faces: never delete
+        // a referenced vertex directly. Verify face topology before rebuilding Mesh.
+        private static void EnsureValidTriangleIndices(ProBuilderMesh mesh, string action)
+        {
+            int count = mesh.vertexCount;
+            int index = 0;
+            foreach (Face face in mesh.faces)
+            {
+                var triangles = face.indexes;
+                if (triangles == null || triangles.Count < 3 || triangles.Count % 3 != 0 ||
+                    triangles.Any(i => i < 0 || i >= count))
+                    throw new InvalidOperationException(
+                        "Operation " + action + " left invalid triangle indices in face " + index +
+                        " (vertex count " + count + "). Changes will be rolled back.");
+                index++;
+            }
         }
 
         internal static void Apply(string action,GameObject go,JObject a)
@@ -271,7 +295,16 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                         foreach(int i in mesh.GetCoincidentVertices(vertices).Distinct()) positions[i]+=delta;
                         mesh.positions=positions; break;
                     case "delete_faces": mesh.DeleteFaces(faces); break;
-                    case "delete_vertices": mesh.DeleteVertices(vertices); break;
+                    case "delete_vertices":
+                        // DeleteFaces correctly removes the referenced triangles and
+                        // remaps vertex indices. DeleteVertices alone does not.
+                        var selectedVertices = new HashSet<int>(vertices);
+                        var affectedFaces = mesh.faces.Where(f => f.indexes.Any(selectedVertices.Contains)).ToArray();
+                        if(affectedFaces.Length >= mesh.faceCount)
+                            throw new InvalidOperationException("Cannot delete every face through vertex deletion.");
+                        if(affectedFaces.Length > 0) mesh.DeleteFaces(affectedFaces);
+                        MeshValidation.RemoveUnusedVertices(mesh);
+                        break;
                     case "extrude_faces": if(mesh.Extrude(faces,ExtrudeMethod.FaceNormal,(float)a["distance"])?.Length>0) break; throw new InvalidOperationException("Face extrusion failed.");
                     case "extrude_edges": if(mesh.Extrude(edges,(float)a["distance"],true,false)?.Length>0) break; throw new InvalidOperationException("Edge extrusion failed.");
                     case "bevel_edges": if(Bevel.BevelEdges(mesh,edges,(float)a["amount"])?.Count>0) break; throw new InvalidOperationException("Bevel failed.");
@@ -280,7 +313,19 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                     case "triangulate_faces": mesh.ToTriangles(faces); break;
                     case "merge_faces": if(MergeElements.Merge(mesh,faces)==null) throw new InvalidOperationException("Merge failed."); break;
                     case "weld_vertices": mesh.WeldVertices(vertices,(float)a["radius"]); break;
-                    case "merge_vertices": mesh.MergeVertices(vertices); break;
+                    case "merge_vertices":
+                        // Keep one vertex index per face (required by ProBuilder);
+                        // merge the shared-vertex group and their average position.
+                        // Native MergeVertices can compact an index while a face
+                        // still refers to it on meshes with partially split topology.
+                        var mergePositions = mesh.positions.ToArray();
+                        Vector3 mergedCenter = Vector3.zero;
+                        foreach(int i in vertices) mergedCenter += mergePositions[i];
+                        mergedCenter /= vertices.Length;
+                        foreach(int i in vertices) mergePositions[i] = mergedCenter;
+                        mesh.positions = mergePositions;
+                        mesh.SetVerticesCoincident(vertices);
+                        break;
                     case "split_vertices": mesh.SplitVertices(vertices); break;
                     case "set_material": mesh.SetMaterial(faces,MaterialValue(a)); break;
                     case "set_face_color": foreach(var face in faces) mesh.SetFaceColor(face,ColorValue(a["color"])); break;
@@ -296,6 +341,7 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 }
             }
             if(mesh.vertexCount<3 || mesh.vertexCount>65535 || mesh.faceCount<1) throw new InvalidOperationException("Operation produced invalid or oversized geometry.");
+            EnsureValidTriangleIndices(mesh, action);
             mesh.ToMesh(); mesh.Refresh();
             if(collider!=null && filter!=null){ collider.sharedMesh=null; collider.sharedMesh=filter.sharedMesh; }
             EditorUtility.SetDirty(mesh);
