@@ -1,6 +1,6 @@
 {
   "name": "com.musafirex.mcp2unity.probuilder",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "displayName": "MCP2UNITY - ProBuilder Extension",
   "description": "Optional ProBuilder MCP extension: 32 tools for inspected geometry, locally reviewed modeling, and scratch polygon reconstruction with real holes. Requires MCP2UNITY core. No source-mesh copying.",
   "unity": "2022.3",
