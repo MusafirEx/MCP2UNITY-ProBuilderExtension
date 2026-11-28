@@ -106,6 +106,12 @@ Do not rely on stale face/vertex indices after a topology-changing step; inspect
 
 **Verification status:** fixes are committed to the main repository but require fresh live EditMode testing after Unity installs the updated package. A successful Git commit alone does not prove successful Unity compilation or operation.
 
+## v0.4.1 — Unity Package Manager compilation hotfix
+
+**Fix:** Added the missing `Editor/ProBuilderContourTools.cs.meta` file with a stable, unique Unity GUID. Git-installed UPM packages require importer metadata for new scripts; without it, the file exists in PackageCache but is absent from the `MCP2UNITY.ProBuilder.Editor` compilation list. This caused six `CS0103` errors referencing `ProBuilderContourTools` in Unity 2022.3.62f3.
+
+Upgrade the Git package to **v0.4.1 main** using Unity Package Manager > Update (or the new main commit hash). Wait for reimport and a successful domain reload; verify `unity_ext_prob_create_contour_from_scratch` appears in MCP's tools list. Do not edit or convert the source mesh.
+
 ## v0.4.0 — from-scratch silhouette reconstruction (32 tools)
 
 The new `unity_ext_prob_create_contour_from_scratch` tool creates an entirely **new editable ProBuilderMesh** using public ProBuilder `CreateShapeFromPolygon` with explicitly authored normalized 2D contours, optional real polygon holes, and extrusion. The reference GameObject is used only to read MeshFilter bounds and Transform for **size/orientation and side-by-side placement**. It does not copy any source vertex positions, triangle topology, mesh assets, GameObjects or materials; it does not convert or edit the source.
