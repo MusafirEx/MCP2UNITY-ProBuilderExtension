@@ -106,6 +106,16 @@ Do not rely on stale face/vertex indices after a topology-changing step; inspect
 
 **Verification status:** fixes are committed to the main repository but require fresh live EditMode testing after Unity installs the updated package. A successful Git commit alone does not prove successful Unity compilation or operation.
 
+## v0.4.3 — local ProBuilder Reviews queue for scratch helmet reconstruction
+
+When the new `unity_ext_prob_create_contour_from_scratch` tool is registered by Unity but **not yet exposed by a ChatGPT/MCP connector's tool list**, open **Window > MCP2UNITY > ProBuilder Reviews** and select **Queue head_00_0 Scratch Replica**.
+
+This control reads the bundled hand-authored `Examples/head_00_0-scratch-profile.json`, resolves the **one** existing ordinary `head_00_0` MeshFilter GameObject in the active saved/clean scene, fills its read-only GlobalObjectId, and **queues** the same guarded ProBuilder scratch-creation proposal without modifying any scene object.
+
+You must **Approve** the pending `create_contour_from_scratch` proposal separately in ProBuilder Reviews and then **save the scene**. If an object with the planned output name already exists, or if a scratch proposal is pending, the queue action rejects duplicate requests. The original MeshFilter asset is never duplicated, modified, or converted.
+
+The local queue button is a fallback for a client not exposing the new MCP tool; remote approval is still impossible and Unity Undo/scene-hash protections remain enforced.
+
 ## v0.4.2 — Unity Package Manager Examples import fix
 
 - Added `Examples.meta` and `Examples/head_00_0-scratch-profile.json.meta` with stable, unique Unity GUIDs. Git UPM packages are immutable; without tracked `.meta` files, Unity ignores the Example folder and JSON file and emits import errors.
