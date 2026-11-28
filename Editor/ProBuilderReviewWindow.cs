@@ -15,10 +15,42 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
         private MessageType _messageType = MessageType.Info;
         private bool _showHistory;
 
+        private double _nextRefreshTime;
+
+        // The review queue is populated through MCP requests, not IMGUI input.
+        // Keep an already-open review window fresh when new proposals arrive.
+        private void OnEnable()
+        {
+            EditorApplication.update += RefreshPeriodically;
+        }
+
+        private void OnDisable()
+        {
+            EditorApplication.update -= RefreshPeriodically;
+        }
+
+        private void RefreshPeriodically()
+        {
+            if (EditorApplication.timeSinceStartup < _nextRefreshTime) return;
+            _nextRefreshTime = EditorApplication.timeSinceStartup + 0.5d;
+            Repaint();
+        }
+
         [MenuItem("Window/MCP2UNITY/ProBuilder Reviews")]
         internal static void Open()
         {
-            GetWindow<ProBuilderReviewWindow>("ProBuilder MCP Reviews").Show();
+            var window = GetWindow<ProBuilderReviewWindow>("ProBuilder MCP Reviews");
+            window.Show();
+            window.Focus();
+            window.Repaint();
+        }
+
+        // Open the *extension* review window after a successful queued MCP edit,
+        // so users do not mistakenly search for it in the core Change Sets tab.
+        // Delay GUI operations until the current tool request returns to Unity.
+        internal static void NotifyNewProposal()
+        {
+            EditorApplication.delayCall += Open;
         }
 
         private void OnGUI()
@@ -45,6 +77,10 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 return;
             }
 
+            EditorGUILayout.LabelField("ProBuilder review queue", proposals.Count.ToString() + " proposal(s)");
+            EditorGUILayout.HelpBox(
+                "These proposals are independent from the core MCP2UNITY Change Sets window.",
+                MessageType.None);
             _scroll = EditorGUILayout.BeginScrollView(_scroll);
             if (proposals.Count == 0)
                 EditorGUILayout.HelpBox("No ProBuilder proposals to review.", MessageType.None);
