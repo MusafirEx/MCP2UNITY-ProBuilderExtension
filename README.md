@@ -106,6 +106,20 @@ Do not rely on stale face/vertex indices after a topology-changing step; inspect
 
 **Verification status:** fixes are committed to the main repository but require fresh live EditMode testing after Unity installs the updated package. A successful Git commit alone does not prove successful Unity compilation or operation.
 
+## v0.5.0 — new curved 3D helmet replica from scratch (ProBuilder Reviews)
+
+The first `head_00_0` experiment only extruded a 2D silhouette into a thin 0.0277 m slab. The original model has **520 vertices**, **464 rendered triangles** and **0 native Unity quads** (it uses `MeshTopology.Triangles`), and its depth is approximately **0.3412 m**.
+
+**v0.5.0 adds an entirely separate, 3D scratch-built ProBuilder object**. In Unity, open **Window > MCP2UNITY > ProBuilder Reviews** and click **Queue head_00_0 Curved 3D Replica**, then inspect and **Approve** the pending `create_curved_helmet_from_scratch` proposal. Save the scene after approval.
+
+- New object: `MCP_ProBuilder_head_00_0_Curved3DReplica`, spaced to the right of both the source and older flat experiment. It never replaces either object.
+- The source `head_00_0` is **read only** and contributes **only width, height, depth, position and orientation**. No original vertices, triangles, submesh geometry, mesh asset, materials, or animation data are copied or converted.
+- The outline and eye-hole rings come from **manually authored** 2D contours in `Examples/head_00_0-scratch-profile.json`. Public ProBuilder polygon-with-holes triangulation starts a new, editable mesh. Its front/back cap triangles are divided into four, and all rim / eye-socket quad walls are split to match those cap midpoints without T-junctions.
+- An **independent mathematical 3D surface** sculpts crown, brow, cheeks, nose and chin depth. The top horn tapers towards a thin tip. Geometry is rebuilt using ProBuilder APIs, with a default ProBuilder material, Undo registration, geometry validation, scene-hash guards, and local approval.
+- Expected result based on the current hand-traced profile and algorithm: about **532 rendered triangles** (vs source **464**); the actual output must be confirmed from Unity's inspection tool after approval. Triangle counts alone do not guarantee visual similarity. This remains a procedural approximation, not a 1:1 recreation of the original artistic surface.
+
+The tool remains opt-in. Do not approve any operation named `probuilderize` on the original source, and do not delete or replace the original object. If either validation or ProBuilder triangulation fails, the review system should report a failed proposal; inspect Unity Undo and Console before retrying.
+
 ## v0.4.4 — read-only source vs scratch mesh topology audit
 
 The existing `unity_ext_prob_inspect_source_mesh` now returns `triangleCount`, `nativeQuadCount`, `triangulatedEquivalentCount`, and `submeshPrimitiveCounts` (index count and topology per submesh). These counts are read from Unity's public `Mesh.GetIndexCount` and `Mesh.GetTopology` without changing either mesh; a source imported as `MeshTopology.Triangles` has **zero native quads**, but may have surfaces that were authored as quads before triangulation.
