@@ -48,6 +48,30 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 "List pending and (optionally) completed ProBuilder extension proposals. Apply/reject is local-only.",
                 Schema(P("includeCompleted", new JObject { ["type"] = "boolean", ["default"] = false })),
                 a => ProBuilderProposalStore.List(a["includeCompleted"]?.Value<bool>() ?? false));
+            McpExtensionRegistry.Register(
+                "unity_ext_prob_batch_geometry",
+                "Queue 2-3 ProBuilder geometry edits on the same saved-scene mesh as ONE locally reviewed, atomic Undo transaction. Steps run in order; indices may change after topology edits. Save scene after approval.",
+                Required(Schema(
+                    P("targetId", Str("GlobalObjectId of an editable saved-scene ProBuilder GameObject.")),
+                    P("summary", Str("Why the 2-3 step batch is needed (1-500 characters).")),
+                    P("steps", new JObject {
+                        ["type"] = "array", ["minItems"] = 2, ["maxItems"] = 3,
+                        ["items"] = Required(Schema(
+                            P("action", Allowed("move_vertices", "delete_faces", "delete_vertices",
+                                "extrude_faces", "extrude_edges", "bevel_edges", "connect_faces", "connect_edges",
+                                "triangulate_faces", "merge_faces", "weld_vertices", "merge_vertices",
+                                "split_vertices", "set_material", "set_face_color", "set_smoothing",
+                                "conform_normals", "flip_normals", "center_pivot", "set_pivot",
+                                "freeze_scale", "refresh_mesh", "repair_mesh")),
+                            P("arguments", new JObject { ["type"] = "object",
+                                ["description"] = "Action-specific fields such as faceIndices, vertexIndices, edges, color, group, amount or distance.",
+                                ["additionalProperties"] = true })
+                        ), "action", "arguments")
+                    })
+                ), "targetId", "summary", "steps"),
+                ProBuilderProposalStore.ProposeGeometryBatch,
+                readOnly: false, destructive: true, idempotent: false);
+
             ProBuilderGeometryTools.Register();
         }
 
