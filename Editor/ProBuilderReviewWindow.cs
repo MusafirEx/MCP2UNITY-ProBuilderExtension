@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEngine;
@@ -70,6 +71,17 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             if (GUILayout.Button("Refresh", GUILayout.Width(90))) Repaint();
             EditorGUILayout.EndHorizontal();
 
+            EditorGUILayout.Space(6);
+            EditorGUI.BeginDisabledGroup(_actionQueued);
+            if (GUILayout.Button("Queue head_00_0 Scratch Replica", GUILayout.Width(265)))
+                QueueScratchExample();
+            EditorGUI.EndDisabledGroup();
+            EditorGUILayout.HelpBox(
+                "Creates a new ProBuilder silhouette with eye cutouts from the bundled hand-drawn profile. " +
+                "The existing head_00_0 mesh is read for bounds only, never copied or modified. " +
+                "Queue first, then review and approve the proposal separately.",
+                MessageType.None);
+
             JArray proposals;
             try { proposals = ProBuilderProposalStore.List(_showHistory); }
             catch (Exception ex)
@@ -126,6 +138,68 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 EditorGUILayout.EndVertical();
             }
             EditorGUILayout.EndScrollView();
+        }
+
+        private void QueueScratchExample()
+        {
+            if (_actionQueued) return;
+            _actionQueued = true;
+
+            // Do not change proposal collection during IMGUI Layout or Repaint.
+            EditorApplication.delayCall += () =>
+            {
+                _actionQueued = false;
+                Run(() =>
+                {
+                    const string presetPath =
+                        "Packages/com.musafirex.mcp2unity.probuilder/Examples/head_00_0-scratch-profile.json";
+                    var asset = AssetDatabase.LoadAssetAtPath<TextAsset>(presetPath);
+                    if (asset == null)
+                        throw new InvalidOperationException(
+                            "Scratch reconstruction preset not found at " + presetPath);
+
+                    var preset = JObject.Parse(asset.text);
+                    string referenceName = (string)preset["referenceObject"];
+                    var arguments = preset["toolArguments"] as JObject;
+                    if (arguments == null || referenceName != "head_00_0")
+                        throw new InvalidOperationException("Scratch reconstruction preset is invalid.");
+
+                    var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+                    if (!scene.IsValid() || !scene.isLoaded || scene.isDirty)
+                        throw new InvalidOperationException("Save a clean scene first (Ctrl+S).");
+
+                    // Search the active scene only; never use a prefab asset or another scene.
+                    var all = scene.GetRootGameObjects()
+                        .SelectMany(root => root.GetComponentsInChildren<Transform>(true))
+                        .Select(t => t.gameObject).ToArray();
+                    var sources = all.Where(go =>
+                        go.name == referenceName &&
+                        go.GetComponent<MeshFilter>() != null &&
+                        go.GetComponent<MeshRenderer>() != null &&
+                        go.GetComponent<UnityEngine.ProBuilder.ProBuilderMesh>() == null)
+                        .ToArray();
+                    if (sources.Length != 1)
+                        throw new InvalidOperationException(
+                            "Expected exactly one ordinary MeshFilter object named " +
+                            referenceName + " in this scene, found " + sources.Length + ".");
+
+                    var args = (JObject)arguments.DeepClone();
+                    string newName = (string)args["name"];
+                    if (all.Any(go => go.name == newName))
+                        throw new InvalidOperationException(
+                            "A GameObject named " + newName + " already exists. Inspect it before reproposing.");
+                    if (ProBuilderProposalStore.List(false).OfType<JObject>()
+                        .Any(item => (string)item["action"] == "create_contour_from_scratch" &&
+                                     (string)item["status"] == "Pending"))
+                        throw new InvalidOperationException(
+                            "A scratch reconstruction proposal is already pending.");
+
+                    args["sourceId"] = GlobalObjectId.GetGlobalObjectIdSlow(sources[0]).ToString();
+                    // Queues only. The actual mesh is created solely on a second,
+                    // explicit, local Approve click with Undo and scene hash guards.
+                    ProBuilderProposalStore.ProposeContourLocally(args);
+                }, "Scratch contour proposal queued. Inspect details and Approve locally.");
+            };
         }
 
         private void QueueAction(string id, bool approve, bool recovery)
