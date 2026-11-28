@@ -47,12 +47,30 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
         private static void Save()
         {
             Directory.CreateDirectory(DirectoryPath);
-            string tempPath = IndexPath + ".tmp";
-            File.WriteAllText(tempPath, Records.ToString(Formatting.Indented));
-            if (File.Exists(IndexPath))
-                File.Replace(tempPath, IndexPath, null);
-            else
-                File.Move(tempPath, IndexPath);
+            // A unique temp file prevents an interrupted prior write from blocking the queue.
+            string tempPath = IndexPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(tempPath, Records.ToString(Formatting.Indented));
+                if (!File.Exists(IndexPath))
+                {
+                    File.Move(tempPath, IndexPath);
+                }
+                else
+                {
+                    try { File.Replace(tempPath, IndexPath, null); }
+                    catch (IOException)
+                    {
+                        // Some Windows/Unity file-system combinations reject File.Replace.
+                        // Retain a functional reviewed queue instead of leaving status Applying.
+                        File.Copy(tempPath, IndexPath, true);
+                    }
+                }
+            }
+            finally
+            {
+                if (File.Exists(tempPath)) File.Delete(tempPath);
+            }
         }
 
         private static string HashScene(Scene scene)
@@ -303,13 +321,15 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             var result = new JArray();
             foreach (JObject record in Records.OfType<JObject>().Reverse())
             {
-                if (!includeCompleted && (string)record["status"] != "Pending") continue;
+                if (!includeCompleted && (string)record["status"] != "Pending" &&
+                    (string)record["status"] != "RecoveryRequired") continue;
                 result.Add(new JObject
                 {
                     ["id"] = record["id"], ["kind"] = record["kind"],
                     ["status"] = record["status"], ["summary"] = record["summary"],
                     ["scenePath"] = record["scenePath"], ["createdUtc"] = record["createdUtc"],
                     ["message"] = record["message"], ["action"] = record["action"],
+                    ["failedStep"] = record["failedStep"], ["rollbackStatus"] = record["rollbackStatus"],
                     ["details"] = record["steps"] ?? record["arguments"] ?? new JObject { ["shape"] = record["shape"], ["name"] = record["name"], ["targetId"] = record["targetId"], ["faceIndex"] = record["faceIndex"], ["distance"] = record["distance"], ["position"] = record["position"], ["scale"] = record["scale"] }
                 });
                 if (result.Count >= 60) break;
@@ -320,10 +340,14 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
         internal static void Reject(string id)
         {
             JObject record = Find(id);
-            if ((string)record["status"] != "Pending")
-                throw new InvalidOperationException("Only pending proposals can be rejected.");
+            string status = (string)record["status"];
+            if (status != "Pending" && status != "RecoveryRequired")
+                throw new InvalidOperationException("Only Pending or RecoveryRequired proposals can be rejected locally.");
+            string previousMessage = (string)record["message"];
             record["status"] = "Rejected";
-            record["message"] = "Rejected locally in Unity.";
+            record["message"] = status == "RecoveryRequired"
+                ? "Recovery closed locally after inspecting the scene/Undo. Previous failure: " + (previousMessage ?? "Unspecified.")
+                : "Rejected locally in Unity.";
             Save();
         }
 
@@ -398,6 +422,7 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             Undo.IncrementCurrentGroup();
             int undoGroup = Undo.GetCurrentGroup();
             Undo.SetCurrentGroupName("MCP2UNITY ProBuilder edit");
+            string failedStep = null;
             try
             {
                 if ((string)record["kind"] == "create")
@@ -432,10 +457,12 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 {
                     string batchId = (string)record["targetId"];
                     string batchSummary = (string)record["summary"];
+                    int stepNumber = 0;
                     foreach (JToken token in (JArray)record["steps"])
                     {
                         JObject step = (JObject)token;
                         string action = (string)step["action"];
+                        failedStep = "Step " + (++stepNumber) + " (" + action + ")";
                         JObject stepArguments = (JObject)step["arguments"];
                         ProBuilderGeometryTools.Apply(action, batchTarget,
                             BuildStepArgs(batchId, batchSummary, stepArguments));
@@ -450,12 +477,26 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 record["message"] = "Applied locally. Use Unity Undo to revert, then save the scene.";
                 Save();
             }
-            catch
+            catch (Exception ex)
             {
-                try { Undo.RevertAllDownToGroup(undoGroup); } catch { }
+                string rollbackStatus;
+                try
+                {
+                    Undo.RevertAllDownToGroup(undoGroup);
+                    rollbackStatus = "Unity Undo rollback requested";
+                }
+                catch (Exception undoEx)
+                {
+                    rollbackStatus = "Unity Undo rollback FAILED: " + undoEx.Message;
+                }
                 record["status"] = "RecoveryRequired";
-                record["message"] = "Application failed or was interrupted. Inspect scene and Unity Undo; no automatic replay.";
+                record["failedStep"] = failedStep ?? ((string)record["action"] ?? (string)record["kind"]);
+                record["rollbackStatus"] = rollbackStatus;
+                record["message"] = record["failedStep"] + " failed: " + ex.GetType().Name +
+                    ": " + ex.Message + ". " + rollbackStatus +
+                    ". Inspect the saved mesh and Undo before closing recovery.";
                 Save();
+                Debug.LogError("[MCP2UNITY ProBuilder] " + record["message"]);
                 throw;
             }
         }
