@@ -1,0 +1,193 @@
+{
+  "note": "Manual visual reconstruction guide for user's selected head_00_0; approximation, not source vertex/triangle copy. Coordinates are manually estimated from Scene render and normalized to [0,1]. Place beside reference, never modify/convert original.",
+  "referenceAsset": "Assets/Model/chr/ACL/ACL01/model/ACL01.emd",
+  "referenceObject": "head_00_0",
+  "tool": "unity_ext_prob_create_contour_from_scratch",
+  "toolArguments": {
+    "sourceId": "<GlobalObjectId from unity_ext_prob_inspect_source_mesh>",
+    "name": "MCP_ProBuilder_head_00_0_ScratchReplica",
+    "outline": [
+      {
+        "x": 0.48267,
+        "y": 0.00669
+      },
+      {
+        "x": 0.32921,
+        "y": 0.01338
+      },
+      {
+        "x": 0.11881,
+        "y": 0.08863
+      },
+      {
+        "x": 0,
+        "y": 0.34114
+      },
+      {
+        "x": 0.06188,
+        "y": 0.32776
+      },
+      {
+        "x": 0.04703,
+        "y": 0.41806
+      },
+      {
+        "x": 0.04703,
+        "y": 0.59866
+      },
+      {
+        "x": 0.12624,
+        "y": 0.59866
+      },
+      {
+        "x": 0.17327,
+        "y": 0.66555
+      },
+      {
+        "x": 0.29208,
+        "y": 0.73746
+      },
+      {
+        "x": 0.42822,
+        "y": 0.77759
+      },
+      {
+        "x": 0.47525,
+        "y": 1
+      },
+      {
+        "x": 0.5,
+        "y": 0.77759
+      },
+      {
+        "x": 0.64109,
+        "y": 0.75585
+      },
+      {
+        "x": 0.77228,
+        "y": 0.699
+      },
+      {
+        "x": 0.85644,
+        "y": 0.58528
+      },
+      {
+        "x": 0.94802,
+        "y": 0.58528
+      },
+      {
+        "x": 0.94802,
+        "y": 0.44482
+      },
+      {
+        "x": 0.92327,
+        "y": 0.32943
+      },
+      {
+        "x": 1,
+        "y": 0.34114
+      },
+      {
+        "x": 0.85149,
+        "y": 0.15719
+      },
+      {
+        "x": 0.78465,
+        "y": 0.08863
+      },
+      {
+        "x": 0.54455,
+        "y": 0.01003
+      },
+      {
+        "x": 0.48762,
+        "y": 0
+      }
+    ],
+    "holes": [
+      [
+        {
+          "x": 0.09901,
+          "y": 0.38462
+        },
+        {
+          "x": 0.12624,
+          "y": 0.301
+        },
+        {
+          "x": 0.18069,
+          "y": 0.23244
+        },
+        {
+          "x": 0.2896,
+          "y": 0.1806
+        },
+        {
+          "x": 0.34901,
+          "y": 0.22074
+        },
+        {
+          "x": 0.38614,
+          "y": 0.25753
+        },
+        {
+          "x": 0.38366,
+          "y": 0.29599
+        },
+        {
+          "x": 0.27475,
+          "y": 0.33779
+        },
+        {
+          "x": 0.17079,
+          "y": 0.39632
+        },
+        {
+          "x": 0.09406,
+          "y": 0.44816
+        }
+      ],
+      [
+        {
+          "x": 0.49752,
+          "y": 0.23746
+        },
+        {
+          "x": 0.58416,
+          "y": 0.17893
+        },
+        {
+          "x": 0.72277,
+          "y": 0.23913
+        },
+        {
+          "x": 0.77723,
+          "y": 0.29766
+        },
+        {
+          "x": 0.80941,
+          "y": 0.37124
+        },
+        {
+          "x": 0.81931,
+          "y": 0.44649
+        },
+        {
+          "x": 0.70297,
+          "y": 0.38963
+        },
+        {
+          "x": 0.56683,
+          "y": 0.32943
+        },
+        {
+          "x": 0.45545,
+          "y": 0.29431
+        }
+      ]
+    ],
+    "depthRatio": 0.09,
+    "offsetWidth": 1.45,
+    "summary": "Reconstruct selected head_00_0 from a hand-traced visual contour as a NEW ProBuilder silhouette with two real eye cutouts and a crest. Source mesh is read-only and used for bounds only."
+  }
+}
