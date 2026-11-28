@@ -233,6 +233,71 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             });
         }
 
+        // A single locally approved, atomic transaction of 2-3 existing geometry actions.
+        // Each step uses the same target; indices are evaluated sequentially and must
+        // remain valid after earlier topology edits. All steps share one Unity Undo group.
+        internal static JToken ProposeGeometryBatch(JObject args)
+        {
+            McpExtensionRegistry.RequireReviewedEditPermission();
+            string summary = (string)args["summary"];
+            ValidateSummary(summary);
+            string targetId = (string)args["targetId"];
+            if (string.IsNullOrWhiteSpace(targetId))
+                throw new ArgumentException("Saved targetId required for batch edits.");
+            GameObject go = ProBuilderGeometryTools.ResolveSource(targetId);
+            if (EditorUtility.IsPersistent(go) || PrefabUtility.IsPartOfPrefabInstance(go) ||
+                (go.hideFlags & HideFlags.NotEditable) != 0)
+                throw new InvalidOperationException("Batch target must be an editable non-prefab scene object.");
+            Scene scene = CheckedScene(go.scene.path);
+            ProBuilderMesh mesh = go.GetComponent<ProBuilderMesh>();
+            if (mesh == null)
+                throw new InvalidOperationException("Batch edits require an existing ProBuilderMesh.");
+            JArray steps = args["steps"] as JArray;
+            if (steps == null || steps.Count < 2 || steps.Count > 3)
+                throw new ArgumentException("Batch requires 2 or 3 sequential geometry steps.");
+
+            var validatedSteps = new JArray();
+            foreach (JToken token in steps)
+            {
+                JObject step = token as JObject;
+                if (step == null || step.Properties().Any(p => p.Name != "action" && p.Name != "arguments"))
+                    throw new ArgumentException("Each step needs only action and arguments.");
+                string action = (string)step["action"];
+                if (!BatchActions.Contains(action))
+                    throw new ArgumentException("Unsupported batch action: " + action);
+                JObject stepArgs = step["arguments"] as JObject;
+                if (stepArgs == null || stepArgs.Property("targetId") != null || stepArgs.Property("summary") != null)
+                    throw new ArgumentException("Step arguments cannot override batch targetId or summary.");
+                ProBuilderGeometryTools.Validate(action, go, BuildStepArgs(targetId, summary, stepArgs));
+                validatedSteps.Add(new JObject { ["action"] = action, ["arguments"] = stepArgs.DeepClone() });
+            }
+
+            return Enqueue(new JObject {
+                ["kind"] = "batch", ["action"] = "batch_geometry", ["summary"] = summary,
+                ["targetId"] = targetId, ["targetName"] = go.name,
+                ["scenePath"] = scene.path, ["sceneSha256"] = HashScene(scene),
+                ["expectedVertexCount"] = mesh.vertexCount, ["expectedFaceCount"] = mesh.faceCount,
+                ["steps"] = validatedSteps
+            });
+        }
+
+        private static readonly string[] BatchActions = {
+            "move_vertices", "delete_faces", "delete_vertices", "extrude_faces",
+            "extrude_edges", "bevel_edges", "connect_faces", "connect_edges",
+            "triangulate_faces", "merge_faces", "weld_vertices", "merge_vertices",
+            "split_vertices", "set_material", "set_face_color", "set_smoothing",
+            "conform_normals", "flip_normals", "center_pivot", "set_pivot",
+            "freeze_scale", "refresh_mesh", "repair_mesh"
+        };
+
+        private static JObject BuildStepArgs(string targetId, string summary, JObject stepArguments)
+        {
+            var result = new JObject { ["targetId"] = targetId, ["summary"] = summary };
+            foreach (JProperty prop in stepArguments.Properties())
+                result[prop.Name] = prop.Value.DeepClone();
+            return result;
+        }
+
         internal static JArray List(bool includeCompleted)
         {
             var result = new JArray();
@@ -245,7 +310,7 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                     ["status"] = record["status"], ["summary"] = record["summary"],
                     ["scenePath"] = record["scenePath"], ["createdUtc"] = record["createdUtc"],
                     ["message"] = record["message"], ["action"] = record["action"],
-                    ["details"] = record["arguments"] ?? new JObject { ["shape"] = record["shape"], ["name"] = record["name"], ["targetId"] = record["targetId"], ["faceIndex"] = record["faceIndex"], ["distance"] = record["distance"], ["position"] = record["position"], ["scale"] = record["scale"] }
+                    ["details"] = record["steps"] ?? record["arguments"] ?? new JObject { ["shape"] = record["shape"], ["name"] = record["name"], ["targetId"] = record["targetId"], ["faceIndex"] = record["faceIndex"], ["distance"] = record["distance"], ["position"] = record["position"], ["scale"] = record["scale"] }
                 });
                 if (result.Count >= 60) break;
             }
@@ -301,6 +366,33 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                     throw new InvalidOperationException("Geometry target is no longer editable.");
                 ProBuilderGeometryTools.Validate((string)record["action"], geometryTarget, (JObject)record["arguments"]);
             }
+            GameObject batchTarget = null;
+            if ((string)record["kind"] == "batch")
+            {
+                batchTarget = ProBuilderGeometryTools.ResolveSource((string)record["targetId"]);
+                if (batchTarget.scene.path != scene.path || EditorUtility.IsPersistent(batchTarget) ||
+                    PrefabUtility.IsPartOfPrefabInstance(batchTarget) ||
+                    (batchTarget.hideFlags & HideFlags.NotEditable) != 0)
+                    throw new InvalidOperationException("Batch target is no longer editable.");
+                ProBuilderMesh currentMesh = batchTarget.GetComponent<ProBuilderMesh>();
+                if (currentMesh == null ||
+                    currentMesh.vertexCount != record["expectedVertexCount"].Value<int>() ||
+                    currentMesh.faceCount != record["expectedFaceCount"].Value<int>())
+                    throw new InvalidOperationException("Batch target topology changed; reject and repropose.");
+                JArray steps = record["steps"] as JArray;
+                if (steps == null || steps.Count < 2 || steps.Count > 3)
+                    throw new InvalidOperationException("Invalid saved batch steps.");
+                foreach (JToken stepToken in steps)
+                {
+                    JObject step = stepToken as JObject;
+                    string action = (string)step?["action"];
+                    if (!BatchActions.Contains(action))
+                        throw new InvalidOperationException("Unsupported saved batch action.");
+                    // Validate each again during execution: topology indices can change
+                    // between successive operations and must be checked on the live mesh.
+                }
+            }
+
             record["status"] = "Applying";
             Save();
             Undo.IncrementCurrentGroup();
@@ -336,6 +428,19 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 }
                 else if ((string)record["kind"] == "geometry")
                     ProBuilderGeometryTools.Apply((string)record["action"], geometryTarget, (JObject)record["arguments"]);
+                else if ((string)record["kind"] == "batch")
+                {
+                    string batchId = (string)record["targetId"];
+                    string batchSummary = (string)record["summary"];
+                    foreach (JToken token in (JArray)record["steps"])
+                    {
+                        JObject step = (JObject)token;
+                        string action = (string)step["action"];
+                        JObject stepArguments = (JObject)step["arguments"];
+                        ProBuilderGeometryTools.Apply(action, batchTarget,
+                            BuildStepArgs(batchId, batchSummary, stepArguments));
+                    }
+                }
                 else
                     throw new InvalidOperationException("Unknown ProBuilder proposal kind.");
 
