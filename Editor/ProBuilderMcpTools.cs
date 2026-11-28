@@ -73,6 +73,7 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 readOnly: false, destructive: true, idempotent: false);
 
             ProBuilderGeometryTools.Register();
+            ProBuilderContourTools.Register();
         }
 
         private static JToken Inspect(JObject args)
