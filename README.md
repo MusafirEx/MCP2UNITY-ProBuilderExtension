@@ -92,6 +92,19 @@ First use `unity_ext_prob_inspect_mesh` to obtain the real `globalObjectId`, fac
 
 Do not rely on stale face/vertex indices after a topology-changing step; inspect again and create a new batch if uncertain. This new tool is additive: the original 30 ProBuilder tools remain supported, and regular MCP2UNITY remains independent.
 
+## v0.3.1 — vertex safety and review recovery hotfix
+
+- **Safe vertex deletion:** `delete_vertices` now removes faces referencing selected vertices before removing unused vertices. The ProBuilder `DeleteVertices` API alone does **not** retriangulate faces and previously produced out-of-bounds triangle indices.
+- **Safe shared-vertex merging:** `merge_vertices` now moves selected vertices to their average position and groups them as coincident ProBuilder vertices, without destructive index compaction. The ProBuilder vertex count may remain unchanged, by design; verify shared-vertex/geometry results rather than assuming a count decrease.
+- **Triangle-index validation:** every geometry write checks face triangle index bounds before calling `ToMesh()`. If invalid, the reviewed transaction is rolled back and marked for recovery.
+- **Better failure diagnostics:** a failed batch records the failing step, exception message, and Unity Undo rollback result in `ProBuilder Reviews` and `get_proposals`.
+- **Recovery UI:** `RecoveryRequired` proposals appear in the active queue and can be marked Rejected **only locally** using **Close Recovery / Reject**, after inspecting the scene and Undo history. This only closes the proposal record; it does not repair or undo the scene.
+- **IMGUI layout fix:** Approve/Reject callbacks now run via `EditorApplication.delayCall` rather than mutating the queue mid-layout. Windows file-replacement problems have a best-effort fallback for proposal persistence.
+
+**Upgrade:** in Unity Package Manager, refresh/update the extension's Git package to the latest main commit (v0.3.1), then allow the Editor to recompile and reopen **Window > MCP2UNITY > ProBuilder Reviews**. For an existing `RecoveryRequired` record, inspect the mesh first, close recovery locally, and repropose **small independent tests**. Do not reuse vertex/face indices from the pre-update mesh without reinspection.
+
+**Verification status:** fixes are committed to the main repository but require fresh live EditMode testing after Unity installs the updated package. A successful Git commit alone does not prove successful Unity compilation or operation.
+
 ## Package design
 
 - Separate Git UPM repository, no ProBuilder code in core MCP2UNITY.
