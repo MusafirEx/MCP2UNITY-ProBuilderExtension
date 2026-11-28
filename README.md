@@ -108,11 +108,11 @@ Do not rely on stale face/vertex indices after a topology-changing step; inspect
 
 ## v0.4.0 — from-scratch silhouette reconstruction (32 tools)
 
-The new \`unity_ext_prob_create_contour_from_scratch\` tool creates an entirely **new editable ProBuilderMesh** using public ProBuilder \`CreateShapeFromPolygon\` with explicitly authored normalized 2D contours, optional real polygon holes, and extrusion. The reference GameObject is used only to read MeshFilter bounds and Transform for **size/orientation and side-by-side placement**. It does not copy any source vertex positions, triangle topology, mesh assets, GameObjects or materials; it does not convert or edit the source.
+The new `unity_ext_prob_create_contour_from_scratch` tool creates an entirely **new editable ProBuilderMesh** using public ProBuilder `CreateShapeFromPolygon` with explicitly authored normalized 2D contours, optional real polygon holes, and extrusion. The reference GameObject is used only to read MeshFilter bounds and Transform for **size/orientation and side-by-side placement**. It does not copy any source vertex positions, triangle topology, mesh assets, GameObjects or materials; it does not convert or edit the source.
 
-Required fields: \`sourceId\` (scene GlobalObjectId), \`name\`, \`outline\` (3–96 normalized XY points in [0,1]), \`holes\` (0–8 closed contours, 3–96 points each), \`depthRatio\` (0.005–0.5 of reference width), \`offsetWidth\` (1–5 reference widths to the source's right), and \`summary\`. Put holes in the opposite winding direction from the outer outline. Complex self-intersecting contours and exact surface curvature are not supported by this 2.5D reconstruction tool.
+Required fields: `sourceId` (scene GlobalObjectId), `name`, `outline` (3–96 normalized XY points in [0,1]), `holes` (0–8 closed contours, 3–96 points each), `depthRatio` (0.005–0.5 of reference width), `offsetWidth` (1–5 reference widths to the source's right), and `summary`. Put holes in the opposite winding direction from the outer outline. Complex self-intersecting contours and exact surface curvature are not supported by this 2.5D reconstruction tool.
 
-\`\`\`json
+```json
 {
   "sourceId": "<saved scene source GlobalObjectId>",
   "name": "ScratchProBuilderMask",
@@ -122,7 +122,7 @@ Required fields: \`sourceId\` (scene GlobalObjectId), \`name\`, \`outline\` (3�
   "offsetWidth": 1.5,
   "summary": "Model a new profile with a real cutout, for a side-by-side ProBuilder test"
 }
-\`\`\`
+```
 
 **Safety and review:** The creation request is queued to Window > MCP2UNITY > ProBuilder Reviews, not applied by MCP automatically. The original MeshFilter and its mesh remain unchanged. Save a clean scene before proposing, approve locally, and save again. A contour model is a **hand-authored approximation**, not a pixel-exact or topologically identical copy of a source model. Review the result visually and use subsequent ProBuilder geometry tools for refinement.
 
