@@ -53,12 +53,12 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
         private static JToken Inspect(JObject args)
         {
             string targetId = args["targetId"]?.Value<string>();
-            int maximumFaces = Math.Max(1, Math.Min(64, args["maximumFaces"]?.Value<int>() ?? 32));
+            int maximumFaces = System.Math.Max(1, System.Math.Min(64, args["maximumFaces"]?.Value<int>() ?? 32));
             ProBuilderMesh mesh = ProBuilderProposalStore.ResolveMesh(targetId, false);
             GameObject go = mesh.gameObject;
 
             JArray faces = new JArray();
-            for (int i = 0; i < Math.Min(mesh.faceCount, maximumFaces); i++)
+            for (int i = 0; i < System.Math.Min(mesh.faceCount, maximumFaces); i++)
             {
                 Face face = mesh.faces[i];
                 faces.Add(new JObject
@@ -75,7 +75,7 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             if (renderer != null)
             {
                 Material[] shared = renderer.sharedMaterials;
-                for (int i = 0; i < Math.Min(16, shared.Length); i++)
+                for (int i = 0; i < System.Math.Min(16, shared.Length); i++)
                     materials.Add(shared[i] != null ? shared[i].name : null);
             }
 
