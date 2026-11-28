@@ -1,0 +1,315 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.ProBuilder;
+using UnityEngine.ProBuilder.MeshOperations;
+using UnityEngine.SceneManagement;
+using WasimDevelopment.UnityMcpBridge;
+
+namespace MusafirEx.MCP2UNITY.ProBuilder
+{
+    /// <summary>
+    /// Local-only review queue. MCP handlers can create proposals but cannot apply/reject them.
+    /// Persistent Applying status is never replayed after a domain reload.
+    /// </summary>
+    internal static class ProBuilderProposalStore
+    {
+        private static readonly string DirectoryPath =
+            Path.Combine(Path.GetDirectoryName(Application.dataPath), "Library", "MCP2UNITYProBuilder");
+        private static readonly string IndexPath = Path.Combine(DirectoryPath, "proposals.json");
+        private static JArray _records;
+
+        private static JArray Records
+        {
+            get
+            {
+                if (_records != null) return _records;
+                _records = File.Exists(IndexPath) ? JArray.Parse(File.ReadAllText(IndexPath)) : new JArray();
+                bool changed = false;
+                foreach (JObject record in _records.OfType<JObject>())
+                {
+                    if ((string)record["status"] != "Applying") continue;
+                    record["status"] = "RecoveryRequired";
+                    record["message"] = "Unity domain reloaded during apply. Inspect mesh and Undo history manually; operation was not replayed.";
+                    changed = true;
+                }
+                if (changed) Save();
+                return _records;
+            }
+        }
+
+        private static void Save()
+        {
+            Directory.CreateDirectory(DirectoryPath);
+            string tempPath = IndexPath + ".tmp";
+            File.WriteAllText(tempPath, Records.ToString(Formatting.Indented));
+            if (File.Exists(IndexPath))
+                File.Replace(tempPath, IndexPath, null);
+            else
+                File.Move(tempPath, IndexPath);
+        }
+
+        private static string HashScene(Scene scene)
+        {
+            string root = Path.GetDirectoryName(Application.dataPath);
+            string full = Path.GetFullPath(Path.Combine(root, scene.path));
+            using (var sha = SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(full))).Replace("-", "").ToLowerInvariant();
+        }
+
+        private static Scene CheckedScene(string scenePath)
+        {
+            if (string.IsNullOrEmpty(scenePath) ||
+                !scenePath.StartsWith("Assets/", StringComparison.Ordinal) ||
+                !scenePath.EndsWith(".unity", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("A saved scene under Assets/ is required.");
+            Scene scene = SceneManager.GetSceneByPath(scenePath);
+            if (!scene.IsValid() || !scene.isLoaded || scene.isDirty)
+                throw new InvalidOperationException("The target scene must be loaded, saved, and clean before proposing or applying a ProBuilder change.");
+            string root = Path.GetDirectoryName(Application.dataPath);
+            if (!File.Exists(Path.Combine(root, scenePath)))
+                throw new InvalidOperationException("Scene file does not exist on disk.");
+            return scene;
+        }
+
+        private static void ValidateSummary(string summary)
+        {
+            if (string.IsNullOrWhiteSpace(summary) || summary.Length > 500)
+                throw new ArgumentException("Provide a summary of 1-500 characters.");
+        }
+
+        private static Vector3 Vector(JToken token, Vector3 fallback, bool positive, string key)
+        {
+            if (token == null) return fallback;
+            JObject obj = token as JObject;
+            if (obj == null) throw new ArgumentException(key + " must be a vector object.");
+            float x = Component(obj, "x", positive, key);
+            float y = Component(obj, "y", positive, key);
+            float z = Component(obj, "z", positive, key);
+            return new Vector3(x, y, z);
+        }
+
+        private static float Component(JObject obj, string component, bool positive, string key)
+        {
+            JToken value = obj[component];
+            if (value == null || (value.Type != JTokenType.Float && value.Type != JTokenType.Integer))
+                throw new ArgumentException(key + "." + component + " must be a number.");
+            float n = value.Value<float>();
+            if (float.IsNaN(n) || float.IsInfinity(n) ||
+                (positive ? n < 0.01f || n > 100f : Mathf.Abs(n) > 10000f))
+                throw new ArgumentException(key + "." + component + " is outside its safe range.");
+            return n;
+        }
+
+        internal static ProBuilderMesh ResolveMesh(string targetId, bool requireStableScene)
+        {
+            GameObject go;
+            if (string.IsNullOrWhiteSpace(targetId))
+            {
+                if (requireStableScene)
+                    throw new ArgumentException("A saved GlobalObjectId from inspect_mesh is required.");
+                go = Selection.activeGameObject;
+            }
+            else
+            {
+                if (!GlobalObjectId.TryParse(targetId, out GlobalObjectId id))
+                    throw new ArgumentException("targetId must be a valid Unity GlobalObjectId.");
+                go = GlobalObjectId.GlobalObjectIdentifierToObjectSlow(id) as GameObject;
+            }
+            if (go == null) throw new InvalidOperationException("No matching GameObject; select a ProBuilder object or specify its GlobalObjectId.");
+            ProBuilderMesh mesh = go.GetComponent<ProBuilderMesh>();
+            if (mesh == null) throw new InvalidOperationException("The target GameObject does not contain a ProBuilderMesh.");
+            if (requireStableScene)
+            {
+                if (EditorUtility.IsPersistent(go) || PrefabUtility.IsPartOfPrefabInstance(go))
+                    throw new InvalidOperationException("This release does not modify prefab assets or prefab instances.");
+                CheckedScene(go.scene.path);
+            }
+            return mesh;
+        }
+
+        private static JObject Enqueue(JObject record)
+        {
+            if (Records.OfType<JObject>().Count(r => (string)r["status"] == "Pending") >= 20)
+                throw new InvalidOperationException("There are 20 pending ProBuilder proposals. Review them in Unity first.");
+            record["id"] = Guid.NewGuid().ToString("N").Substring(0, 12);
+            record["status"] = "Pending";
+            record["createdUtc"] = DateTime.UtcNow.ToString("O");
+            Records.Add(record);
+            Save();
+            return new JObject { ["proposalId"] = record["id"], ["status"] = "Pending",
+                ["requiresLocalApproval"] = true, ["reviewWindow"] = "Window > MCP2UNITY > ProBuilder Reviews" };
+        }
+
+        internal static JToken ProposeCreate(JObject args)
+        {
+            McpExtensionRegistry.RequireReviewedEditPermission();
+            string summary = (string)args["summary"];
+            ValidateSummary(summary);
+
+            string shape = (string)args["shape"];
+            if (string.IsNullOrEmpty(shape) ||
+                !new[] { "Cube", "Cylinder", "Plane", "Sphere", "Stair", "Prism" }.Contains(shape))
+                throw new ArgumentException("shape must be Cube, Cylinder, Plane, Sphere, Stair or Prism.");
+            string name = (string)args["name"];
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 100 || name.Contains("/") || name.Contains("\\"))
+                throw new ArgumentException("Provide a name of 1-100 characters without path separators.");
+
+            Vector3 position = Vector(args["position"], Vector3.zero, false, "position");
+            Vector3 scale = Vector(args["scale"], Vector3.one, true, "scale");
+            Scene scene = CheckedScene(SceneManager.GetActiveScene().path);
+            return Enqueue(new JObject
+            {
+                ["kind"] = "create", ["summary"] = summary,
+                ["scenePath"] = scene.path, ["sceneSha256"] = HashScene(scene),
+                ["shape"] = shape, ["name"] = name,
+                ["position"] = ProBuilderMcpTools.Vec(position),
+                ["scale"] = ProBuilderMcpTools.Vec(scale)
+            });
+        }
+
+        internal static JToken ProposeExtrude(JObject args)
+        {
+            McpExtensionRegistry.RequireReviewedEditPermission();
+            string summary = (string)args["summary"];
+            ValidateSummary(summary);
+            string targetId = (string)args["targetId"];
+            ProBuilderMesh mesh = ResolveMesh(targetId, true);
+
+            if (args["faceIndex"] == null || args["faceIndex"].Type != JTokenType.Integer)
+                throw new ArgumentException("faceIndex must be a zero-based integer.");
+            int faceIndex = args["faceIndex"].Value<int>();
+            if (faceIndex < 0 || faceIndex > 100000 || faceIndex >= mesh.faceCount)
+                throw new ArgumentException("faceIndex is outside this mesh's face list.");
+            JToken distanceValue = args["distance"];
+            if (distanceValue == null ||
+                (distanceValue.Type != JTokenType.Integer && distanceValue.Type != JTokenType.Float))
+                throw new ArgumentException("distance must be numeric.");
+            float distance = distanceValue.Value<float>();
+            if (float.IsNaN(distance) || float.IsInfinity(distance) ||
+                Mathf.Abs(distance) < 0.0001f || Mathf.Abs(distance) > 10f)
+                throw new ArgumentException("distance must be nonzero and within -10 to 10.");
+
+            Scene scene = CheckedScene(mesh.gameObject.scene.path);
+            return Enqueue(new JObject
+            {
+                ["kind"] = "extrude", ["summary"] = summary,
+                ["scenePath"] = scene.path, ["sceneSha256"] = HashScene(scene),
+                ["targetId"] = targetId, ["faceIndex"] = faceIndex, ["distance"] = distance,
+                ["expectedVertexCount"] = mesh.vertexCount, ["expectedFaceCount"] = mesh.faceCount
+            });
+        }
+
+        internal static JArray List(bool includeCompleted)
+        {
+            var result = new JArray();
+            foreach (JObject record in Records.OfType<JObject>().Reverse())
+            {
+                if (!includeCompleted && (string)record["status"] != "Pending") continue;
+                result.Add(new JObject
+                {
+                    ["id"] = record["id"], ["kind"] = record["kind"],
+                    ["status"] = record["status"], ["summary"] = record["summary"],
+                    ["scenePath"] = record["scenePath"], ["createdUtc"] = record["createdUtc"],
+                    ["message"] = record["message"]
+                });
+                if (result.Count >= 60) break;
+            }
+            return result;
+        }
+
+        internal static void Reject(string id)
+        {
+            JObject record = Find(id);
+            if ((string)record["status"] != "Pending")
+                throw new InvalidOperationException("Only pending proposals can be rejected.");
+            record["status"] = "Rejected";
+            record["message"] = "Rejected locally in Unity.";
+            Save();
+        }
+
+        private static JObject Find(string id)
+        {
+            JObject record = Records.OfType<JObject>().FirstOrDefault(r => (string)r["id"] == id);
+            if (record == null) throw new ArgumentException("Unknown ProBuilder proposal: " + id);
+            return record;
+        }
+
+        internal static void Approve(string id)
+        {
+            JObject record = Find(id);
+            if ((string)record["status"] != "Pending")
+                throw new InvalidOperationException("Proposal is not pending.");
+            McpExtensionRegistry.RequireReviewedEditPermission();
+
+            Scene scene = CheckedScene((string)record["scenePath"]);
+            if (HashScene(scene) != (string)record["sceneSha256"])
+                throw new InvalidOperationException("Scene file changed since the proposal; reject and propose again.");
+
+            ProBuilderMesh mesh = null;
+            if ((string)record["kind"] == "extrude")
+            {
+                mesh = ResolveMesh((string)record["targetId"], true);
+                if (mesh.gameObject.scene.path != scene.path ||
+                    mesh.vertexCount != record["expectedVertexCount"].Value<int>() ||
+                    mesh.faceCount != record["expectedFaceCount"].Value<int>())
+                    throw new InvalidOperationException("ProBuilder target mesh or scene has changed; reject and propose again.");
+                int index = record["faceIndex"].Value<int>();
+                if (index < 0 || index >= mesh.faceCount)
+                    throw new InvalidOperationException("Face index is no longer valid.");
+            }
+
+            record["status"] = "Applying";
+            Save();
+            try
+            {
+                if ((string)record["kind"] == "create")
+                {
+                    ShapeType shape;
+                    if (!Enum.TryParse((string)record["shape"], out shape))
+                        throw new InvalidOperationException("Unsupported shape in proposal.");
+                    ProBuilderMesh created = ShapeGenerator.CreateShape(shape, PivotLocation.Center);
+                    GameObject go = created.gameObject;
+                    Undo.RegisterCreatedObjectUndo(go, "MCP2UNITY ProBuilder create shape");
+                    go.name = (string)record["name"];
+                    go.transform.position = Vector(record["position"], Vector3.zero, false, "position");
+                    go.transform.localScale = Vector(record["scale"], Vector3.one, true, "scale");
+                    SceneManager.MoveGameObjectToScene(go, scene);
+                    Selection.activeGameObject = go;
+                    record["createdGlobalObjectId"] = GlobalObjectId.GetGlobalObjectIdSlow(go).ToString();
+                }
+                else if ((string)record["kind"] == "extrude")
+                {
+                    Undo.RegisterCompleteObjectUndo(mesh, "MCP2UNITY ProBuilder extrude face");
+                    Face face = mesh.faces[record["faceIndex"].Value<int>()];
+                    Face[] extruded = mesh.Extrude(new[] { face }, ExtrudeMethod.FaceNormal, record["distance"].Value<float>());
+                    if (extruded == null || extruded.Length == 0)
+                        throw new InvalidOperationException("ProBuilder did not extrude this face.");
+                    mesh.ToMesh();
+                    mesh.Refresh();
+                    EditorUtility.SetDirty(mesh);
+                }
+                else
+                    throw new InvalidOperationException("Unknown ProBuilder proposal kind.");
+
+                EditorSceneManager.MarkSceneDirty(scene);
+                record["status"] = "Applied";
+                record["message"] = "Applied locally. Use Unity Undo to revert, then save the scene.";
+                Save();
+            }
+            catch
+            {
+                record["status"] = "RecoveryRequired";
+                record["message"] = "Application failed or was interrupted. Inspect scene and Unity Undo; no automatic replay.";
+                Save();
+                throw;
+            }
+        }
+    }
+}
