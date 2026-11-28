@@ -14,6 +14,7 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
         private string _message;
         private MessageType _messageType = MessageType.Info;
         private bool _showHistory;
+        private bool _actionQueued;
 
         private double _nextRefreshTime;
 
@@ -101,18 +102,55 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 if (!string.IsNullOrEmpty((string)item["message"]))
                     EditorGUILayout.HelpBox((string)item["message"], MessageType.None);
 
+                // Never mutate the queue during an IMGUI Layout/Repaint cycle.
+                // A synchronous Approve can change its own row and cause EndLayoutGroup errors.
+                EditorGUI.BeginDisabledGroup(_actionQueued);
                 if (status == "Pending")
                 {
                     EditorGUILayout.BeginHorizontal();
                     if (GUILayout.Button("Approve", GUILayout.Width(110)))
-                        Run(() => ProBuilderProposalStore.Approve(id), "Proposal applied. Save the scene.");
+                        QueueAction(id, true, false);
                     if (GUILayout.Button("Reject", GUILayout.Width(110)))
-                        Run(() => ProBuilderProposalStore.Reject(id), "Proposal rejected.");
+                        QueueAction(id, false, false);
                     EditorGUILayout.EndHorizontal();
                 }
+                else if (status == "RecoveryRequired")
+                {
+                    EditorGUILayout.HelpBox(
+                        "Inspect the scene and Unity Undo history first. Closing recovery only changes this proposal's status; it does not undo mesh edits.",
+                        MessageType.Warning);
+                    if (GUILayout.Button("Close Recovery / Reject", GUILayout.Width(195)))
+                        QueueAction(id, false, true);
+                }
+                EditorGUI.EndDisabledGroup();
                 EditorGUILayout.EndVertical();
             }
             EditorGUILayout.EndScrollView();
+        }
+
+        private void QueueAction(string id, bool approve, bool recovery)
+        {
+            if (_actionQueued) return;
+            _actionQueued = true;
+            EditorApplication.delayCall += () =>
+            {
+                _actionQueued = false;
+                if (recovery && !EditorUtility.DisplayDialog(
+                        "Close ProBuilder Recovery",
+                        "Only continue after inspecting the current scene and Unity Undo history. " +
+                        "This marks the failed proposal as Rejected but does NOT repair or undo scene changes. Continue?",
+                        "Mark Rejected", "Cancel"))
+                {
+                    Repaint();
+                    return;
+                }
+
+                if (approve)
+                    Run(() => ProBuilderProposalStore.Approve(id), "Proposal applied. Save the scene.");
+                else
+                    Run(() => ProBuilderProposalStore.Reject(id),
+                        recovery ? "Recovery closed locally; verify scene before reproposing." : "Proposal rejected.");
+            };
         }
 
         private void Run(Action operation, string success)
