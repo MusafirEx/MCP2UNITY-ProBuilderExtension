@@ -5,6 +5,7 @@ using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.ProBuilder;
+using UnityEngine.ProBuilder.MeshOperations;
 using UnityEngine.SceneManagement;
 
 namespace MusafirEx.MCP2UNITY.ProBuilder
@@ -120,7 +121,10 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 throw new InvalidOperationException(
                     "Unexpected triangle count for the curved shell: " + triangleCount);
 
-            float actualDepth = mesh.mesh.bounds.size.z;
+            var meshFilter = mesh.GetComponent<MeshFilter>();
+            if (meshFilter == null || meshFilter.sharedMesh == null)
+                throw new InvalidOperationException("New ProBuilder helmet has no generated MeshFilter mesh.");
+            float actualDepth = meshFilter.sharedMesh.bounds.size.z;
             if (actualDepth < depth * 0.70f || actualDepth > depth * 1.20f)
                 throw new InvalidOperationException(
                     "3D reconstruction depth differs too much from the reference bounds.");
@@ -196,8 +200,8 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             Dictionary<ulong, int> cache,
             float width, float height, float depth, float seedMinZ, float seedMaxZ)
         {
-            uint min = (uint)Math.Min(a, b);
-            uint max = (uint)Math.Max(a, b);
+            uint min = (uint)System.Math.Min(a, b);
+            uint max = (uint)System.Math.Max(a, b);
             ulong key = ((ulong)min << 32) | max;
             int existing;
             if (cache.TryGetValue(key, out existing))
