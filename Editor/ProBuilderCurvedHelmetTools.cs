@@ -59,7 +59,7 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             foreach (Vector3 v in originalPositions)
                 newPositions.Add(SculptPosition(v, width, height, depth, seedMinZ, seedMaxZ));
 
-            var faces = new List<Face>(480);
+            var faces = new List<Face>(520);
             var midpoints = new Dictionary<ulong, int>();
 
             for (int faceId = 0; faceId < originalFaces.Length; faceId++)
@@ -68,11 +68,14 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 int[] indices = sourceFace.indexes.ToArray();
                 if (faceId > 1)
                 {
-                    // Side walls retain their 4-sided topology and connect
-                    // the independently curved front and rear shell surfaces.
-                    var wall = new Face(indices);
-                    wall.smoothingGroup = 0; // hard rim edges
-                    faces.Add(wall);
+                    // Cap-edge subdivisions must be matched on the wall:
+                    // otherwise the bowed cap midpoint creates T-junctions
+                    // against a straight, unsplit side wall. Split every
+                    // wall quad into TWO real quads using the same analytic
+                    // front/back midpoint positions as the caps.
+                    AddSplitWall(faces, sourceFace, originalPositions,
+                        newPositions, midpoints, width, height, depth,
+                        seedMinZ, seedMaxZ);
                     continue;
                 }
 
@@ -113,7 +116,7 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 throw new InvalidOperationException("Curved helmet contains degenerate triangles.");
 
             int triangleCount = mesh.faces.Sum(f => f.indexes.Count / 3);
-            if (triangleCount < 350 || triangleCount > 650)
+            if (triangleCount < 400 || triangleCount > 700)
                 throw new InvalidOperationException(
                     "Unexpected triangle count for the curved shell: " + triangleCount);
 
@@ -125,6 +128,65 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             EditorUtility.SetDirty(mesh);
             EditorUtility.SetDirty(mesh.gameObject);
             return mesh;
+        }
+
+        private static void AddSplitWall(
+            List<Face> destination, Face sourceFace, Vector3[] original,
+            List<Vector3> positions, Dictionary<ulong, int> cache,
+            float width, float height, float depth, float seedMinZ, float seedMaxZ)
+        {
+            int[] ids = sourceFace.distinctIndexes.ToArray();
+            if (ids.Length != 4)
+                throw new InvalidOperationException("Expected four wall quad vertices.");
+
+            int[] first = ids.Where(i =>
+                Mathf.Abs(original[i].x - original[ids[0]].x) < width * 0.00001f &&
+                Mathf.Abs(original[i].y - original[ids[0]].y) < height * 0.00001f)
+                .ToArray();
+            int[] second = ids.Except(first).ToArray();
+            if (first.Length != 2 || second.Length != 2)
+                throw new InvalidOperationException("Could not pair wall front/back vertices.");
+
+            int firstFront = original[first[0]].z > original[first[1]].z
+                ? first[0] : first[1];
+            int firstBack = firstFront == first[0] ? first[1] : first[0];
+            int secondFront = original[second[0]].z > original[second[1]].z
+                ? second[0] : second[1];
+            int secondBack = secondFront == second[0] ? second[1] : second[0];
+
+            int midFront = Midpoint(firstFront, secondFront, original, positions,
+                cache, width, height, depth, seedMinZ, seedMaxZ);
+            int midBack = Midpoint(firstBack, secondBack, original, positions,
+                cache, width, height, depth, seedMinZ, seedMaxZ);
+
+            int[] tri = sourceFace.indexes.ToArray();
+            Vector3 originalNormal = Vector3.Cross(
+                positions[tri[1]] - positions[tri[0]],
+                positions[tri[2]] - positions[tri[0]]);
+
+            AddQuad(destination, firstFront, firstBack, midFront, midBack,
+                positions, originalNormal);
+            AddQuad(destination, midFront, midBack, secondFront, secondBack,
+                positions, originalNormal);
+        }
+
+        private static void AddQuad(
+            List<Face> destination, int frontA, int backA, int frontB, int backB,
+            List<Vector3> positions, Vector3 referenceNormal)
+        {
+            // ProBuilder quad triangulation, with winding verified against
+            // the pre-existing (independently generated) wall face.
+            var face = new Face(new[] {
+                frontA, backA, frontB,
+                backA, backB, frontB
+            });
+            Vector3 normal = Vector3.Cross(
+                positions[backA] - positions[frontA],
+                positions[frontB] - positions[frontA]);
+            if (Vector3.Dot(normal, referenceNormal) < 0)
+                face.Reverse();
+            face.smoothingGroup = 0; // hard edge at every eye socket and rim
+            destination.Add(face);
         }
 
         private static int Midpoint(
