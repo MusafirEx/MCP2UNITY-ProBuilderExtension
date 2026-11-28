@@ -25,7 +25,7 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             McpExtensionRegistry.Register(
                 "unity_ext_prob_create_shape",
                 "Queue a ProBuilder primitive for local review in Window > MCP2UNITY > ProBuilder Reviews. Requires a clean saved active scene. scale is Transform.localScale.",
-                Required(Schema(P("shape", Allowed("Cube", "Cylinder", "Plane", "Sphere", "Stair", "Prism")),
+                Required(Schema(P("shape", Allowed("Cube", "Cylinder", "Plane", "Sphere", "Stair", "Prism", "CurvedStair", "Door", "Pipe", "Cone", "Sprite", "Arch", "Torus")),
                                 P("name", Str("New GameObject name, 1-100 characters.")),
                                 P("position", Vector("World-space position.")),
                                 P("scale", Vector("Positive localScale factors; not world dimensions.")),
@@ -48,6 +48,7 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 "List pending and (optionally) completed ProBuilder extension proposals. Apply/reject is local-only.",
                 Schema(P("includeCompleted", new JObject { ["type"] = "boolean", ["default"] = false })),
                 a => ProBuilderProposalStore.List(a["includeCompleted"]?.Value<bool>() ?? false));
+            ProBuilderGeometryTools.Register();
         }
 
         private static JToken Inspect(JObject args)

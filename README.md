@@ -14,7 +14,7 @@ Optional **UPM package** that adds ProBuilder mesh tools to [MCP2UNITY](https://
    https://github.com/MusafirEx/MCP2UNITY-ProBuilderExtension.git
    ```
 4. Let Unity finish importing, start/reconnect the MCP2UNITY PowerShell companion and enable **reviewed change sets** in the core bridge window.
-5. Confirm four `unity_ext_prob_*` tools appear in MCP `tools/list`. Normal MCP2UNITY tools remain available.
+5. Confirm 30 `unity_ext_prob_*` tools appear in MCP `tools/list`. Normal MCP2UNITY tools remain available.
 
 **Why install MCP2UNITY first?** The core is distributed by Git URL. UPM's `package.json` dependencies cannot express that Git URL, so the extension explicitly references the installed core's Editor assembly (`WasimUnityMcpBridge.Editor`) instead. If the core isn't installed, this extension will not compile. The core does **not** add a ProBuilder dependency for projects that do not use it.
 
@@ -23,7 +23,7 @@ Optional **UPM package** that adds ProBuilder mesh tools to [MCP2UNITY](https://
 | Tool | Description |
 | --- | --- |
 | `unity_ext_prob_inspect_mesh` | Read the selected or GlobalObjectId-targeted `ProBuilderMesh`: face and vertex counts, bounded face summary, bounds, transform and materials |
-| `unity_ext_prob_create_shape` | Propose creation of Cube, Cylinder, Plane, Sphere, Stair or Prism in the active saved scene |
+| `unity_ext_prob_create_shape` | Propose creation of all 13 native ShapeType primitives in the active saved scene |
 | `unity_ext_prob_extrude_face` | Propose extrusion of a specified zero-based face index on an existing ProBuilder mesh |
 | `unity_ext_prob_get_proposals` | Read pending proposals, optionally including completed proposals |
 
@@ -68,7 +68,7 @@ First use `unity_ext_prob_inspect_mesh` to obtain the real `globalObjectId`, fac
 }
 ```
 
-`scale` sets **Transform.localScale**; it does not guarantee exact final dimensions for every ProBuilder primitive type. Advanced UV editing, material painting, beveling, and vertex editing are not implemented in this initial version.
+`scale` sets **Transform.localScale**; it does not guarantee exact final dimensions for every ProBuilder primitive type. Dedicated UV editing, multi-object combine, parametric shape customization and prefab editing are not implemented. Public mesh APIs are used; internal classes are not invoked.
 
 ## Package design
 
@@ -81,3 +81,20 @@ First use `unity_ext_prob_inspect_mesh` to obtain the real `globalObjectId`, fac
 ## License
 
 MCP2UNITY core retains its own license. This extension is a separate repository; check its license terms before redistribution.
+
+## v0.2.0 geometry tools
+
+Inspected installed ProBuilder 5.2.4 source through MCP in Unity 2022.3.62f3. The following names all have the prefix `unity_ext_prob_`.
+
+| Category | Added tools |
+|---|---|
+| Inspection | `inspect_geometry`, `inspect_source_mesh` |
+| Conversion | `probuilderize` |
+| Vertices | `move_vertices`, `delete_vertices`, `weld_vertices`, `merge_vertices`, `split_vertices` |
+| Edges | `extrude_edges`, `bevel_edges`, `connect_edges` |
+| Faces | `delete_faces`, `extrude_faces`, `connect_faces`, `triangulate_faces`, `merge_faces` |
+| Appearance | `set_material`, `set_face_color`, `set_smoothing`, `conform_normals`, `flip_normals` |
+| Pivot | `center_pivot`, `set_pivot`, `freeze_scale` |
+| Maintenance | `refresh_mesh`, `repair_mesh` |
+
+All 13 default primitives: Cube, Stair, CurvedStair, Prism, Cylinder, Plane, Door, Pipe, Cone, Sprite, Arch, Sphere, Torus. `inspect_geometry` provides zero-based indices, local positions, normals and edges; re-inspect after topology changes. `inspect_source_mesh` obtains the ID of a normal MeshFilter object before `probuilderize`. Geometry tools require a saved clean scene, explicit target ID, operation parameters and local approval. The review window displays parameters. Save after approval; Undo is grouped. Persistent mesh assets and prefab edits are excluded. No direct invocation of internal APIs. Compilation and geometry behavior require live Unity validation after UPM refresh.

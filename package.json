@@ -1,8 +1,8 @@
 {
   "name": "com.musafirex.mcp2unity.probuilder",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "MCP2UNITY - ProBuilder Extension",
-  "description": "Optional ProBuilder mesh inspection, shape creation, and face extrusion tools for MCP2UNITY. Requires MCP2UNITY installed separately from Git. All edits require local Unity approval.",
+  "description": "Optional ProBuilder MCP extension: 30 tools for mesh and geometry inspection, mesh conversion, 13 primitive types, vertex/edge/face modeling, materials, normals, pivot and repair. Requires MCP2UNITY installed first; all scene writes require local approval.",
   "unity": "2022.3",
   "author": {
     "name": "MusafirEx / Wasim Development"
