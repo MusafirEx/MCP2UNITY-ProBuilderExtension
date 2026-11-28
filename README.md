@@ -106,6 +106,12 @@ Do not rely on stale face/vertex indices after a topology-changing step; inspect
 
 **Verification status:** fixes are committed to the main repository but require fresh live EditMode testing after Unity installs the updated package. A successful Git commit alone does not prove successful Unity compilation or operation.
 
+## v0.4.2 — Unity Package Manager Examples import fix
+
+- Added `Examples.meta` and `Examples/head_00_0-scratch-profile.json.meta` with stable, unique Unity GUIDs. Git UPM packages are immutable; without tracked `.meta` files, Unity ignores the Example folder and JSON file and emits import errors.
+- The v0.4.1 `ProBuilderContourTools.cs.meta` compilation fix remains included. The `head_00_0` reconstruction preset will now be imported as a normal package asset.
+- Upgrade the Git package to this main commit, let Unity reimport, verify Console and compilation, then approve a **new** scratch-built contour proposal for the selected source if the scene is clean.
+
 ## v0.4.1 — Unity Package Manager compilation hotfix
 
 **Fix:** Added the missing `Editor/ProBuilderContourTools.cs.meta` file with a stable, unique Unity GUID. Git-installed UPM packages require importer metadata for new scripts; without it, the file exists in PackageCache but is absent from the `MCP2UNITY.ProBuilder.Editor` compilation list. This caused six `CS0103` errors referencing `ProBuilderContourTools` in Unity 2022.3.62f3.
