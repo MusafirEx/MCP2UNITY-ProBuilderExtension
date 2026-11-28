@@ -155,8 +155,8 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
 
             string shape = (string)args["shape"];
             if (string.IsNullOrEmpty(shape) ||
-                !new[] { "Cube", "Cylinder", "Plane", "Sphere", "Stair", "Prism" }.Contains(shape))
-                throw new ArgumentException("shape must be Cube, Cylinder, Plane, Sphere, Stair or Prism.");
+                !new[] { "Cube", "Cylinder", "Plane", "Sphere", "Stair", "Prism", "CurvedStair", "Door", "Pipe", "Cone", "Sprite", "Arch", "Torus" }.Contains(shape))
+                throw new ArgumentException("Unsupported ProBuilder primitive shape.");
             string name = (string)args["name"];
             if (string.IsNullOrWhiteSpace(name) || name.Length > 100 || name.Contains("/") || name.Contains("\\"))
                 throw new ArgumentException("Provide a name of 1-100 characters without path separators.");
@@ -206,6 +206,27 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             });
         }
 
+        internal static JToken ProposeGeometry(string action, JObject args)
+        {
+            McpExtensionRegistry.RequireReviewedEditPermission();
+            string summary = (string)args["summary"];
+            ValidateSummary(summary);
+            string targetId = (string)args["targetId"];
+            if (string.IsNullOrWhiteSpace(targetId)) throw new ArgumentException("Saved targetId required.");
+            GameObject go = ProBuilderGeometryTools.ResolveSource(targetId);
+            if (EditorUtility.IsPersistent(go) || PrefabUtility.IsPartOfPrefabInstance(go) ||
+                (go.hideFlags & HideFlags.NotEditable) != 0)
+                throw new InvalidOperationException("Target must be an editable non-prefab scene object.");
+            Scene scene = CheckedScene(go.scene.path);
+            ProBuilderGeometryTools.Validate(action, go, args);
+            return Enqueue(new JObject {
+                ["kind"] = "geometry", ["action"] = action, ["summary"] = summary,
+                ["targetId"] = targetId, ["targetName"] = go.name,
+                ["scenePath"] = scene.path, ["sceneSha256"] = HashScene(scene),
+                ["arguments"] = args.DeepClone()
+            });
+        }
+
         internal static JArray List(bool includeCompleted)
         {
             var result = new JArray();
@@ -217,7 +238,8 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                     ["id"] = record["id"], ["kind"] = record["kind"],
                     ["status"] = record["status"], ["summary"] = record["summary"],
                     ["scenePath"] = record["scenePath"], ["createdUtc"] = record["createdUtc"],
-                    ["message"] = record["message"]
+                    ["message"] = record["message"], ["action"] = record["action"],
+                    ["details"] = record["arguments"] ?? new JObject { ["shape"] = record["shape"], ["name"] = record["name"], ["targetId"] = record["targetId"], ["faceIndex"] = record["faceIndex"], ["distance"] = record["distance"], ["position"] = record["position"], ["scale"] = record["scale"] }
                 });
                 if (result.Count >= 60) break;
             }
@@ -265,8 +287,19 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                     throw new InvalidOperationException("Face index is no longer valid.");
             }
 
+            GameObject geometryTarget = null;
+            if ((string)record["kind"] == "geometry")
+            {
+                geometryTarget = ProBuilderGeometryTools.ResolveSource((string)record["targetId"]);
+                if (geometryTarget.scene.path != scene.path || EditorUtility.IsPersistent(geometryTarget) || PrefabUtility.IsPartOfPrefabInstance(geometryTarget) || (geometryTarget.hideFlags & HideFlags.NotEditable) != 0)
+                    throw new InvalidOperationException("Geometry target is no longer editable.");
+                ProBuilderGeometryTools.Validate((string)record["action"], geometryTarget, (JObject)record["arguments"]);
+            }
             record["status"] = "Applying";
             Save();
+            Undo.IncrementCurrentGroup();
+            int undoGroup = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName("MCP2UNITY ProBuilder edit");
             try
             {
                 if ((string)record["kind"] == "create")
@@ -295,9 +328,12 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                     mesh.Refresh();
                     EditorUtility.SetDirty(mesh);
                 }
+                else if ((string)record["kind"] == "geometry")
+                    ProBuilderGeometryTools.Apply((string)record["action"], geometryTarget, (JObject)record["arguments"]);
                 else
                     throw new InvalidOperationException("Unknown ProBuilder proposal kind.");
 
+                Undo.CollapseUndoOperations(undoGroup);
                 EditorSceneManager.MarkSceneDirty(scene);
                 record["status"] = "Applied";
                 record["message"] = "Applied locally. Use Unity Undo to revert, then save the scene.";
@@ -305,6 +341,7 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             }
             catch
             {
+                try { Undo.RevertAllDownToGroup(undoGroup); } catch { }
                 record["status"] = "RecoveryRequired";
                 record["message"] = "Application failed or was interrupted. Inspect scene and Unity Undo; no automatic replay.";
                 Save();
