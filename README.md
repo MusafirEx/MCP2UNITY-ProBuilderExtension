@@ -106,6 +106,14 @@ Do not rely on stale face/vertex indices after a topology-changing step; inspect
 
 **Verification status:** fixes are committed to the main repository but require fresh live EditMode testing after Unity installs the updated package. A successful Git commit alone does not prove successful Unity compilation or operation.
 
+## v0.4.4 — read-only source vs scratch mesh topology audit
+
+The existing `unity_ext_prob_inspect_source_mesh` now returns `triangleCount`, `nativeQuadCount`, `triangulatedEquivalentCount`, and `submeshPrimitiveCounts` (index count and topology per submesh). These counts are read from Unity's public `Mesh.GetIndexCount` and `Mesh.GetTopology` without changing either mesh; a source imported as `MeshTopology.Triangles` has **zero native quads**, but may have surfaces that were authored as quads before triangulation.
+
+The existing `unity_ext_prob_inspect_mesh` now returns `triangleCount`, `triangleFaceCount`, `quadFaceCount`, and `ngonFaceCount` across **all** ProBuilder faces, even when the preview is truncated. A ProBuilder quad face contains two rendered triangles; an N-gon may render as many triangles.
+
+For the initial `head_00_0` scratch replica, Unity previously reported 258 vertices, 176 rendered triangles, 43 editable quad faces and 2 N-gon faces, with depth 0.02768 m compared with source depth 0.34116 m. The first version is a **2.5D silhouette extruded into a thin slab**, not a faithful replica of a curved three-dimensional helmet. It should be treated only as a geometry pipeline proof-of-concept. A real reconstruction needs independently authored 3D curvature, face and rim depth profiles, and eye-socket surfaces, with the source used solely as read-only visual reference.
+
 ## v0.4.3 — local ProBuilder Reviews queue for scratch helmet reconstruction
 
 When the new `unity_ext_prob_create_contour_from_scratch` tool is registered by Unity but **not yet exposed by a ChatGPT/MCP connector's tool list**, open **Window > MCP2UNITY > ProBuilder Reviews** and select **Queue head_00_0 Scratch Replica**.
