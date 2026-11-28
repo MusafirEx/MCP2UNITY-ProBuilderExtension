@@ -385,7 +385,7 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 foreach (JToken stepToken in steps)
                 {
                     JObject step = stepToken as JObject;
-                    string action = (string)step?["action"];
+                    string action = step == null ? null : (string)step["action"];
                     if (!BatchActions.Contains(action))
                         throw new InvalidOperationException("Unsupported saved batch action.");
                     // Validate each again during execution: topology indices can change
