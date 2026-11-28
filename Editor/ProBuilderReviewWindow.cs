@@ -73,13 +73,15 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
 
             EditorGUILayout.Space(6);
             EditorGUI.BeginDisabledGroup(_actionQueued);
-            if (GUILayout.Button("Queue head_00_0 Scratch Replica", GUILayout.Width(265)))
-                QueueScratchExample();
+            if (GUILayout.Button("Queue head_00_0 Scratch Replica (flat)", GUILayout.Width(300)))
+                QueueScratchExample(false);
+            if (GUILayout.Button("Queue head_00_0 Curved 3D Replica", GUILayout.Width(300)))
+                QueueScratchExample(true);
             EditorGUI.EndDisabledGroup();
             EditorGUILayout.HelpBox(
-                "Creates a new ProBuilder silhouette with eye cutouts from the bundled hand-drawn profile. " +
-                "The existing head_00_0 mesh is read for bounds only, never copied or modified. " +
-                "Queue first, then review and approve the proposal separately.",
+                "Choose flat silhouette or NEW curved 3D helmet with real eye holes. " +
+                "Both use the hand-authored profile and READ ONLY source head_00_0 bounds. " +
+                "Neither converts, copies, or edits the reference. Review and approve separately.",
                 MessageType.None);
 
             JArray proposals;
@@ -140,7 +142,7 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             EditorGUILayout.EndScrollView();
         }
 
-        private void QueueScratchExample()
+        private void QueueScratchExample(bool curved)
         {
             if (_actionQueued) return;
             _actionQueued = true;
@@ -184,21 +186,35 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                             referenceName + " in this scene, found " + sources.Length + ".");
 
                     var args = (JObject)arguments.DeepClone();
+                    if (curved)
+                    {
+                        // Second model, placed away from the existing flat replica.
+                        // Never change the source object or old scratch mesh.
+                        args["name"] = ProBuilderCurvedHelmetTools.OutputName;
+                        args["offsetWidth"] = 2.7f;
+                        args["summary"] = "From-scratch sculpted 3D ProBuilder helmet with true eye holes, curved dome, brow/cheeks/chin, and tapered horn. Read only reference bounds; do not copy, convert, edit, or duplicate source head_00_0 or flat replica.";
+                    }
                     string newName = (string)args["name"];
                     if (all.Any(go => go.name == newName))
                         throw new InvalidOperationException(
                             "A GameObject named " + newName + " already exists. Inspect it before reproposing.");
+                    string action = curved
+                        ? "create_curved_helmet_from_scratch"
+                        : "create_contour_from_scratch";
                     if (ProBuilderProposalStore.List(false).OfType<JObject>()
-                        .Any(item => (string)item["action"] == "create_contour_from_scratch" &&
+                        .Any(item => (string)item["action"] == action &&
                                      (string)item["status"] == "Pending"))
                         throw new InvalidOperationException(
-                            "A scratch reconstruction proposal is already pending.");
+                            "A similar scratch reconstruction proposal is already pending.");
 
                     args["sourceId"] = GlobalObjectId.GetGlobalObjectIdSlow(sources[0]).ToString();
                     // Queues only. The actual mesh is created solely on a second,
                     // explicit, local Approve click with Undo and scene hash guards.
-                    ProBuilderProposalStore.ProposeContourLocally(args);
-                }, "Scratch contour proposal queued. Inspect details and Approve locally.");
+                    if (curved)
+                        ProBuilderProposalStore.ProposeCurvedHelmetLocally(args);
+                    else
+                        ProBuilderProposalStore.ProposeContourLocally(args);
+                }, "Scratch mesh proposal queued. Inspect details and Approve locally.");
             };
         }
 
