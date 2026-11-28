@@ -143,6 +143,12 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             record["createdUtc"] = DateTime.UtcNow.ToString("O");
             Records.Add(record);
             Save();
+            // A failed notification must never invalidate an already-persisted proposal.
+            try { ProBuilderReviewWindow.NotifyNewProposal(); }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[MCP2UNITY ProBuilder] Proposal saved, but the review window could not be opened automatically: " + ex.Message);
+            }
             return new JObject { ["proposalId"] = record["id"], ["status"] = "Pending",
                 ["requiresLocalApproval"] = true, ["reviewWindow"] = "Window > MCP2UNITY > ProBuilder Reviews" };
         }
