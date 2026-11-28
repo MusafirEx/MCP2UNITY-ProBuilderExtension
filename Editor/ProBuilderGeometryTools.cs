@@ -32,7 +32,7 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 "Inspect paginated ProBuilder vertices and faces, including local positions, face centers, normals, boundary edges and vertex indexes. Indices are zero-based and change after topology edits.",
                 Schema(new JObject { ["targetId"]=StringField(), ["vertexStart"]=IndexField(), ["faceStart"]=IndexField(), ["limit"]=new JObject { ["type"]="integer",["minimum"]=1,["maximum"]=128 } }), Inspect);
             McpExtensionRegistry.Register("unity_ext_prob_inspect_source_mesh",
-                "Inspect an ordinary selected or identified MeshFilter GameObject before conversion. Returns saved GlobalObjectId, source topology and mesh counts.",
+                "Read-only inspect selected or identified MeshFilter GameObject: saved GlobalObjectId, bounds, exact per-submesh native triangle/quad/index counts and topology. Never modifies or converts the source.",
                 Schema(new JObject { ["targetId"]=StringField() }), InspectSource);
             Write("probuilderize", "Convert an ordinary readable triangle/quad MeshFilter object to ProBuilder in place, keeping its GameObject and transform.", new JObject());
             Write("move_vertices", "Translate selected vertices in mesh local coordinates; all coincident vertices move together.", new JObject { ["vertexIndices"]=Indices(), ["delta"]=VectorField("x","y","z") }, "vertexIndices","delta");
@@ -95,15 +95,36 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
         {
             var go=ResolveSource((string)a["targetId"]);
             var mesh=SourceMesh(go);
+            // Public Unity Mesh index counts are available even when mesh.isReadable
+            // is false. These are rendered primitives, not inferred quad pairs.
+            long triangles=0, nativeQuads=0;
+            JArray submeshes=new JArray();
+            for(int i=0;i<mesh.subMeshCount;i++){
+                MeshTopology topology=mesh.GetTopology(i);
+                long count=(long)mesh.GetIndexCount(i);
+                long tris=topology==MeshTopology.Triangles?count/3:0;
+                long quads=topology==MeshTopology.Quads?count/4:0;
+                triangles+=tris; nativeQuads+=quads;
+                submeshes.Add(new JObject {
+                    ["index"]=i, ["topology"]=topology.ToString(),
+                    ["indexCount"]=count,
+                    ["triangleCount"]=tris, ["nativeQuadCount"]=quads,
+                    ["triangulatedEquivalent"]=tris+quads*2
+                });
+            }
             return new JObject {
                 ["name"]=go.name, ["globalObjectId"]=GlobalObjectId.GetGlobalObjectIdSlow(go).ToString(),
                 ["scenePath"]=go.scene.path, ["isProBuilder"]=go.GetComponent<ProBuilderMesh>()!=null,
                 ["readable"]=mesh.isReadable, ["vertexCount"]=mesh.vertexCount,
+                ["triangleCount"]=triangles, ["nativeQuadCount"]=nativeQuads,
+                ["triangulatedEquivalentCount"]=triangles+nativeQuads*2,
+                ["topologyNote"]="NativeQuadCount counts only MeshTopology.Quads. Unity triangle meshes can still have quad-like adjacent triangle pairs; this inspector does not guess original modeling polygons.",
                 ["localBoundsCenter"]=ProBuilderMcpTools.Vec(mesh.bounds.center),
                 ["localBoundsSize"]=ProBuilderMcpTools.Vec(mesh.bounds.size),
                 ["worldPosition"]=ProBuilderMcpTools.Vec(go.transform.position),
                 ["worldScale"]=ProBuilderMcpTools.Vec(go.transform.lossyScale),
-                ["submeshCount"]=mesh.subMeshCount, ["topologies"]=new JArray(Enumerable.Range(0,mesh.subMeshCount).Take(64).Select(i=>mesh.GetTopology(i).ToString()))
+                ["submeshCount"]=mesh.subMeshCount, ["submeshPrimitiveCounts"]=submeshes,
+                ["topologies"]=new JArray(Enumerable.Range(0,mesh.subMeshCount).Take(64).Select(i=>mesh.GetTopology(i).ToString()))
             };
         }
 
