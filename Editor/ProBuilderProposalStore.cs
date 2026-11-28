@@ -171,6 +171,26 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 ["requiresLocalApproval"] = true, ["reviewWindow"] = "Window > MCP2UNITY > ProBuilder Reviews" };
         }
 
+        // Generic scratch-profile builder. The source mesh supplies bounding-box
+        // dimensions ONLY; no original vertices/faces/mesh assets are duplicated.
+        internal static JToken ProposeContour(JObject args)
+        {
+            McpExtensionRegistry.RequireReviewedEditPermission();
+            ProBuilderContourTools.Validate(args);
+            var reference = ProBuilderContourTools.GetReference(new JObject {
+                ["sourceId"] = (string)args["sourceId"]
+            });
+            Scene scene = CheckedScene(reference.scene.path);
+            return Enqueue(new JObject {
+                ["kind"] = "contour", ["action"] = "create_contour_from_scratch",
+                ["summary"] = (string)args["summary"],
+                ["name"] = (string)args["name"],
+                ["sourceId"] = (string)args["sourceId"],
+                ["scenePath"] = scene.path, ["sceneSha256"] = HashScene(scene),
+                ["arguments"] = args.DeepClone()
+            });
+        }
+
         internal static JToken ProposeCreate(JObject args)
         {
             McpExtensionRegistry.RequireReviewedEditPermission();
@@ -390,6 +410,13 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                     throw new InvalidOperationException("Geometry target is no longer editable.");
                 ProBuilderGeometryTools.Validate((string)record["action"], geometryTarget, (JObject)record["arguments"]);
             }
+            if ((string)record["kind"] == "contour")
+            {
+                ProBuilderContourTools.Validate((JObject)record["arguments"]);
+                var source = ProBuilderContourTools.GetReference(record);
+                if (source.scene.path != scene.path)
+                    throw new InvalidOperationException("Contour reference moved to another scene.");
+            }
             GameObject batchTarget = null;
             if ((string)record["kind"] == "batch")
             {
@@ -439,6 +466,13 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                     SceneManager.MoveGameObjectToScene(go, scene);
                     Selection.activeGameObject = go;
                     record["createdGlobalObjectId"] = GlobalObjectId.GetGlobalObjectIdSlow(go).ToString();
+                }
+                else if ((string)record["kind"] == "contour")
+                {
+                    ProBuilderMesh scratch = ProBuilderContourTools.Apply(record, scene);
+                    record["createdGlobalObjectId"] = GlobalObjectId.GetGlobalObjectIdSlow(scratch.gameObject).ToString();
+                    record["outputVertexCount"] = scratch.vertexCount;
+                    record["outputFaceCount"] = scratch.faceCount;
                 }
                 else if ((string)record["kind"] == "extrude")
                 {
