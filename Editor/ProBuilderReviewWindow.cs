@@ -54,12 +54,14 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                 EditorGUILayout.BeginVertical(EditorStyles.helpBox);
                 string id = (string)item["id"];
                 string status = (string)item["status"];
-                EditorGUILayout.LabelField((string)item["kind"] + " [" + status + "]", EditorStyles.boldLabel);
+                EditorGUILayout.LabelField(((string)item["action"] ?? (string)item["kind"]) + " [" + status + "]", EditorStyles.boldLabel);
                 EditorGUILayout.LabelField("ID", id);
                 EditorGUILayout.LabelField("Scene", (string)item["scenePath"] ?? "");
                 EditorGUILayout.LabelField("Summary", EditorStyles.miniBoldLabel);
                 EditorGUILayout.SelectableLabel((string)item["summary"] ?? "", EditorStyles.wordWrappedLabel,
                     GUILayout.MinHeight(34));
+                if (item["details"] != null)
+                    EditorGUILayout.HelpBox(item["details"].ToString(Newtonsoft.Json.Formatting.Indented), MessageType.None);
                 if (!string.IsNullOrEmpty((string)item["message"]))
                     EditorGUILayout.HelpBox((string)item["message"], MessageType.None);
 
