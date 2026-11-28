@@ -10,6 +10,7 @@ using UnityEngine;
 using UnityEngine.ProBuilder;
 using UnityEngine.ProBuilder.MeshOperations;
 using UnityEngine.SceneManagement;
+using WasimDevelopment.UnityMcpBridge;
 
 namespace MusafirEx.MCP2UNITY.ProBuilder
 {
