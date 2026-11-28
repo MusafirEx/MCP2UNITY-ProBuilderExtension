@@ -186,7 +186,13 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             return QueueContour(args);
         }
 
-        private static JToken QueueContour(JObject args)
+        internal static JToken ProposeCurvedHelmetLocally(JObject args)
+        {
+            return QueueContour(args, "curved_helmet", "create_curved_helmet_from_scratch");
+        }
+
+        private static JToken QueueContour(JObject args, string kind = "contour",
+            string action = "create_contour_from_scratch")
         {
             ProBuilderContourTools.Validate(args);
             var reference = ProBuilderContourTools.GetReference(new JObject {
@@ -194,7 +200,7 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
             });
             Scene scene = CheckedScene(reference.scene.path);
             return Enqueue(new JObject {
-                ["kind"] = "contour", ["action"] = "create_contour_from_scratch",
+                ["kind"] = kind, ["action"] = action,
                 ["summary"] = (string)args["summary"],
                 ["name"] = (string)args["name"],
                 ["sourceId"] = (string)args["sourceId"],
@@ -422,7 +428,8 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                     throw new InvalidOperationException("Geometry target is no longer editable.");
                 ProBuilderGeometryTools.Validate((string)record["action"], geometryTarget, (JObject)record["arguments"]);
             }
-            if ((string)record["kind"] == "contour")
+            if ((string)record["kind"] == "contour" ||
+                (string)record["kind"] == "curved_helmet")
             {
                 ProBuilderContourTools.Validate((JObject)record["arguments"]);
                 var source = ProBuilderContourTools.GetReference(record);
@@ -479,12 +486,16 @@ namespace MusafirEx.MCP2UNITY.ProBuilder
                     Selection.activeGameObject = go;
                     record["createdGlobalObjectId"] = GlobalObjectId.GetGlobalObjectIdSlow(go).ToString();
                 }
-                else if ((string)record["kind"] == "contour")
+                else if ((string)record["kind"] == "contour" ||
+                         (string)record["kind"] == "curved_helmet")
                 {
-                    ProBuilderMesh scratch = ProBuilderContourTools.Apply(record, scene);
+                    ProBuilderMesh scratch = (string)record["kind"] == "curved_helmet"
+                        ? ProBuilderCurvedHelmetTools.Apply(record, scene)
+                        : ProBuilderContourTools.Apply(record, scene);
                     record["createdGlobalObjectId"] = GlobalObjectId.GetGlobalObjectIdSlow(scratch.gameObject).ToString();
                     record["outputVertexCount"] = scratch.vertexCount;
                     record["outputFaceCount"] = scratch.faceCount;
+                    record["outputTriangleCount"] = scratch.faces.Sum(f => f.indexes.Count / 3);
                 }
                 else if ((string)record["kind"] == "extrude")
                 {
