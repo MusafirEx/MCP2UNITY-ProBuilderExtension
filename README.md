@@ -14,7 +14,7 @@ Optional **UPM package** that adds ProBuilder mesh tools to [MCP2UNITY](https://
    https://github.com/MusafirEx/MCP2UNITY-ProBuilderExtension.git
    ```
 4. Let Unity finish importing, start/reconnect the MCP2UNITY PowerShell companion and enable **reviewed change sets** in the core bridge window.
-5. Confirm 31 `unity_ext_prob_*` tools appear in MCP `tools/list`. Normal MCP2UNITY tools remain available.
+5. Confirm 32 `unity_ext_prob_*` tools appear in MCP `tools/list`. Normal MCP2UNITY tools remain available.
 
 **Why install MCP2UNITY first?** The core is distributed by Git URL. UPM's `package.json` dependencies cannot express that Git URL, so the extension explicitly references the installed core's Editor assembly (`WasimUnityMcpBridge.Editor`) instead. If the core isn't installed, this extension will not compile. The core does **not** add a ProBuilder dependency for projects that do not use it.
 
@@ -27,6 +27,7 @@ Optional **UPM package** that adds ProBuilder mesh tools to [MCP2UNITY](https://
 | `unity_ext_prob_extrude_face` | Propose extrusion of a specified zero-based face index on an existing ProBuilder mesh |
 | `unity_ext_prob_get_proposals` | Read pending proposals, optionally including completed proposals |
 | `unity_ext_prob_batch_geometry` | Queue 2–3 existing geometry actions on one ProBuilder object under one Unity approval / Undo transaction |
+| `unity_ext_prob_create_contour_from_scratch` | Reconstruct a NEW ProBuilder profile with real eye/other holes from manually drawn normalized contours, using the reference object's bounds only for size. Original mesh is read-only and never converted or copied |
 
 **All write tools are proposal-only.** Approve/Reject buttons are available solely in Unity Editor at **Window > MCP2UNITY > ProBuilder Reviews**. The extension never exposes remote approval. A locally approved operation registers Unity Undo and marks the scene dirty for manual saving. On reload during a write, the proposal is marked `RecoveryRequired` rather than replayed.
 
@@ -104,6 +105,26 @@ Do not rely on stale face/vertex indices after a topology-changing step; inspect
 **Upgrade:** in Unity Package Manager, refresh/update the extension's Git package to the latest main commit (v0.3.1), then allow the Editor to recompile and reopen **Window > MCP2UNITY > ProBuilder Reviews**. For an existing `RecoveryRequired` record, inspect the mesh first, close recovery locally, and repropose **small independent tests**. Do not reuse vertex/face indices from the pre-update mesh without reinspection.
 
 **Verification status:** fixes are committed to the main repository but require fresh live EditMode testing after Unity installs the updated package. A successful Git commit alone does not prove successful Unity compilation or operation.
+
+## v0.4.0 — from-scratch silhouette reconstruction (32 tools)
+
+The new \`unity_ext_prob_create_contour_from_scratch\` tool creates an entirely **new editable ProBuilderMesh** using public ProBuilder \`CreateShapeFromPolygon\` with explicitly authored normalized 2D contours, optional real polygon holes, and extrusion. The reference GameObject is used only to read MeshFilter bounds and Transform for **size/orientation and side-by-side placement**. It does not copy any source vertex positions, triangle topology, mesh assets, GameObjects or materials; it does not convert or edit the source.
+
+Required fields: \`sourceId\` (scene GlobalObjectId), \`name\`, \`outline\` (3–96 normalized XY points in [0,1]), \`holes\` (0–8 closed contours, 3–96 points each), \`depthRatio\` (0.005–0.5 of reference width), \`offsetWidth\` (1–5 reference widths to the source's right), and \`summary\`. Put holes in the opposite winding direction from the outer outline. Complex self-intersecting contours and exact surface curvature are not supported by this 2.5D reconstruction tool.
+
+\`\`\`json
+{
+  "sourceId": "<saved scene source GlobalObjectId>",
+  "name": "ScratchProBuilderMask",
+  "outline": [{"x":0.1,"y":0.1},{"x":0.9,"y":0.1},{"x":0.9,"y":0.9},{"x":0.1,"y":0.9}],
+  "holes": [[{"x":0.4,"y":0.6},{"x":0.6,"y":0.6},{"x":0.6,"y":0.4},{"x":0.4,"y":0.4}]],
+  "depthRatio": 0.08,
+  "offsetWidth": 1.5,
+  "summary": "Model a new profile with a real cutout, for a side-by-side ProBuilder test"
+}
+\`\`\`
+
+**Safety and review:** The creation request is queued to Window > MCP2UNITY > ProBuilder Reviews, not applied by MCP automatically. The original MeshFilter and its mesh remain unchanged. Save a clean scene before proposing, approve locally, and save again. A contour model is a **hand-authored approximation**, not a pixel-exact or topologically identical copy of a source model. Review the result visually and use subsequent ProBuilder geometry tools for refinement.
 
 ## Package design
 
